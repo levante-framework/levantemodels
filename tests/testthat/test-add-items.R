@@ -200,3 +200,33 @@ test_that("add_items_multigroup() gives new items in a known slope class its slo
   own <- add_items_multigroup(rec, task_data, task = "t", group = "dataset")
   expect_false(isTRUE(all.equal(own@fit$added_items$a1[1], unname(rec_slopes[3]))))
 })
+
+test_that("add_items_pooled() estimates new items in a single group model", {
+  fx <- irt_fixture_2pl()
+  set.seed(31)
+  vals <- model_vals(fx$mod_rec)
+  a <- vals$value[vals$name == "a1" & vals$item != "GROUP"]
+  d <- vals$value[vals$name == "d"]
+  theta <- rnorm(1500)
+  new_d <- c(n1 = 0.5, n2 = -1)
+  resp <- matrix(rbinom(1500 * 8, 1, plogis(sweep(outer(theta, rep(1, 8)), 2, c(a, 1, 1), `*`) +
+                                              rep(c(d, new_d), each = 1500))), ncol = 8)
+  trials <- irt_trials_from_matrix(resp, paste0("new", 1:1500), c(fx$item_uids, names(new_d)), 1:8, dataset = "x")
+  trials$chance <- 0
+  trials$language <- rep(c("en", "de"), length.out = nrow(trials))
+  task_data <- tidyr::nest(tibble::tibble(item_task = "test", trials), data = -"item_task")
+  ext <- add_items_pooled(fx$mod_rec, task_data, task = "test",
+                          priors = list(d = c("norm", 0, 3), a1 = c("norm", 1, 0.3)))
+
+  expect_identical(items(ext), c(items(fx$mod_rec), "n1-1", "n2-1"))
+  base <- model_vals(fx$mod_rec)
+  ext_vals <- model_vals(ext)
+  expect_identical(ext_vals$value[match(paste(base$item, base$name), paste(ext_vals$item, ext_vals$name))],
+                   base$value)
+  added <- ext@fit$added_items
+  expect_identical(added$item_uid, names(new_d))
+  expect_true(all(abs(added$d - new_d) < 4 * added$difficulty_se * added$a1))
+  # subsetting
+  sub <- add_items_pooled(fx$mod_rec, task_data, task = "test", subset_var = "language", subset_val = "en")
+  expect_identical(sub@fit$added_items$n_responses, rep(750L, 2))
+})

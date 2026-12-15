@@ -73,6 +73,7 @@ reference:
     - fit_task_models_multigroup
     - add_groups_multigroup
     - add_items_multigroup
+    - add_items_pooled
     - sds_slope_classes
     - fit_bylanguage_task
     - fit_bylanguage_lang

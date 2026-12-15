@@ -3,6 +3,7 @@
 export(ModelRecord)
 export(add_groups_multigroup)
 export(add_items_multigroup)
+export(add_items_pooled)
 export(apply_exclusions)
 export(convergence)
 export(count_items)

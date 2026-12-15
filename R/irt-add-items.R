@@ -73,66 +73,17 @@ add_items_multigroup <- \(mod_rec, task_data, task, group, priors = NULL, min_ru
     rename(group = all_of(group_name)) |>
     mutate(item_uid = as.character(.data$item_uid)) |>
     filter(!is.na(.data$correct))
-  stopifnot("task_data needs a chance column" = "chance" %in% names(trials))
-  trials <- trials |> dedupe_items() |> mutate(item_inst = as.character(.data$item_inst))
-
-  # the model's items, and the new ones
-  model_insts <- items(mod_rec)
-  model_uids <- unique(stringr::str_remove(model_insts, "-\\d+$"))
-  is_new <- !trials$item_uid %in% model_uids
-  extra <- !is_new & !trials$item_inst %in% model_insts
-  if (any(extra)) message(glue::glue("Dropping {sum(extra)} responses to instances the model doesn't have"))
-  trials <- trials[!extra, ]
-  is_new <- !trials$item_uid %in% model_uids
-
-  # new items with one response value can't be estimated: tabulate them
-  new_trials <- trials[is_new, ]
-  item_var <- new_trials |>
-    summarise(n_responses = n(), n_runs = n_distinct(.data$run_id),
-              n_values = n_distinct(.data$correct), value = as.numeric(first(.data$correct)),
-              .by = "item_uid")
-  no_var_items <- item_var |>
-    filter(.data$n_values == 1) |>
-    select("item_uid", "n_responses", "n_runs", "value") |>
-    arrange(.data$item_uid)
-  new_trials <- new_trials |>
-    filter(!.data$item_uid %in% no_var_items$item_uid) |>
-    remove_no_var_items()
-  if (nrow(new_trials) == 0) {
-    message("No new items with more than one response value; returning the model unchanged")
-    mod_rec@fit$no_var_items <- bind_rows(mod_rec@fit$no_var_items, no_var_items)
-    return(mod_rec)
-  }
-  new_insts <- unique(new_trials$item_inst)
-  new_uids <- unique(new_trials$item_uid)
-
-  # responses to the model's items and the new items, by run
-  trials <- bind_rows(trials[!is_new, ], new_trials)
-  resp_new <- trials |>
-    mutate(correct = as.numeric(.data$correct)) |>
-    select("run_id", "item_inst", "correct") |>
-    tidyr::pivot_wider(names_from = "item_inst", values_from = "correct") |>
-    tibble::column_to_rownames("run_id") |>
-    as.matrix()
-  all_insts <- c(model_insts, new_insts)
-  widen <- \(m, rows) {
-    out <- matrix(NA_real_, length(rows), length(all_insts), dimnames = list(rows, all_insts))
-    keep_rows <- intersect(rows, rownames(m))
-    keep_cols <- intersect(all_insts, colnames(m))
-    out[keep_rows, keep_cols] <- m[keep_rows, keep_cols]
-    out
-  }
-
-  # calibration runs keep their calibration responses, plus the new items
-  calib <- widen(mod_rec@data |> `rownames<-`(mod_rec@runs), mod_rec@runs)
-  in_calib <- intersect(mod_rec@runs, rownames(resp_new))
-  calib[in_calib, new_insts] <- resp_new[in_calib, new_insts]
-
-  # other runs with responses to the new items
-  other_runs <- setdiff(rownames(resp_new), mod_rec@runs)
-  other <- widen(resp_new, other_runs)
-  other <- other[rowSums(!is.na(other[, new_insts, drop = FALSE])) > 0, , drop = FALSE]
-  run_groups <- trials |> distinct(.data$run_id, .data$group)
+  prep <- add_items_data(mod_rec, trials)
+  if (is.null(prep$new_trials)) return(prep$mod_rec)
+  no_var_items <- prep$no_var_items
+  new_trials <- prep$new_trials
+  new_insts <- prep$new_insts
+  new_uids <- prep$new_uids
+  model_insts <- prep$model_insts
+  model_uids <- prep$model_uids
+  calib <- prep$calib
+  other <- prep$other
+  run_groups <- prep$trials |> distinct(.data$run_id, .data$group)
   stopifnot("each run must be in one group" = !anyDuplicated(run_groups$run_id))
   other_groups <- run_groups$group[match(rownames(other), run_groups$run_id)]
 
@@ -151,28 +102,15 @@ add_items_multigroup <- \(mod_rec, task_data, task, group, priors = NULL, min_ru
   # parameter table of the extended model
   base_vals <- model_vals(mod_rec)
   itemtype <- mod_rec@itemtype
-  chance_new <- new_trials |> distinct(.data$item_inst, .data$chance)
-  stopifnot("each new item instance needs one chance" = !anyDuplicated(chance_new$item_inst))
-  g_model <- base_vals |>
-    filter(.data$group == mod_rec@group_names[[1]], .data$name == "g") |>
-    select("item", "value")
-  guess <- c(g_model$value[match(model_insts, g_model$item)],
-             chance_new$chance[match(new_insts, chance_new$item_inst)])
-  stopifnot("every item needs a lower asymptote" = !anyNA(guess))
-  # model string: instance constraints, dimension and priors (every item has
-  # two categories)
-  str_df <- tibble::tibble(item_inst = all_insts,
-                           item_uid = stringr::str_remove(all_insts, "-\\d+$"),
-                           chance = guess) |>
-    tidyr::crossing(correct = c(0, 1))
-  model_str <- generate_model_str_numeric(str_df, data_all, itemtype, mod_rec@nfact, priors)
+  spec <- add_items_spec(mod_rec, new_trials, new_insts, data_all, priors)
+  guess <- spec$guess
   # the new items' parameters are equal across groups (scalar). Item names in
   # mirt's invariance constrain only those items; the model's invariance
   # would also free the existing groups' means and variances
   vals <- mirt::multipleGroup(
     data = data_all,
     itemtype = itemtype,
-    model = mirt::mirt.model(model_str),
+    model = spec$model,
     group = groups_all,
     invariance = new_insts,
     pars = "values",
@@ -268,22 +206,7 @@ add_items_multigroup <- \(mod_rec, task_data, task, group, priors = NULL, min_ru
     classes |> filter(.data$item_uid %in% c(model_uids, classed_new))
   }
 
-  # new items' parameters (the first group's, equal across groups) and
-  # standard errors of their difficulties
-  first_group <- mirt::coef(mod, simplify = TRUE)[[1]]$items
-  counts <- new_trials |>
-    summarise(n_inst = n_distinct(.data$item_inst), n_responses = n(), n_runs = n_distinct(.data$run_id),
-              .by = "item_uid")
-  added_items <- tibble::tibble(item_inst = rownames(first_group), a1 = unname(first_group[, "a1"]),
-                                d = unname(first_group[, "d"]), g = unname(first_group[, "g"])) |>
-    filter(.data$item_inst %in% new_insts) |>
-    mutate(item_uid = stringr::str_remove(.data$item_inst, "-\\d+$")) |>
-    distinct(.data$item_uid, .data$a1, .data$d, .data$g) |>
-    mutate(difficulty = -.data$d / .data$a1) |>
-    left_join(item_difficulty_se(mod, new_insts, d_prior_sd = normal_prior_sd(priors$d)), by = "item_uid") |>
-    left_join(counts, by = "item_uid") |>
-    select("item_uid", "a1", "d", "g", "difficulty", "difficulty_se", "n_inst", "n_responses", "n_runs")
-  stopifnot("an item's instances have different parameters" = !anyDuplicated(added_items$item_uid))
+  added_items <- added_items_table(mod, new_trials, new_insts, priors)
 
   added_groups <- purrr::map(setdiff(new_groups, if (fixed_other) "(other)"), \(g) {
     gp <- mirt::coef(mod)[[g]]$GroupPars
@@ -300,6 +223,185 @@ add_items_multigroup <- \(mod_rec, task_data, task, group, priors = NULL, min_ru
   ext_rec
 }
 
+#' Add new items to a single group model
+#'
+#' The counterpart of [add_items_multigroup()] for a single group model, such
+#' as a by-language model: estimates parameters for items in `task_data` that
+#' aren't in `mod_rec`, with every parameter of the model's items and its
+#' latent distribution held fixed, and returns a [ModelRecord] of the model
+#' with the new items added. Every run that answered a new item is under the
+#' model's latent distribution. Data preparation, the new items'
+#' parameterization, items with one response value and the returned `fit`
+#' entries (without `added_groups`) are as in [add_items_multigroup()].
+#'
+#' @inheritParams add_items_multigroup
+#' @param subset_var,subset_val variable (a column of `task_data` or the
+#'   nested `data`) and value to subset `task_data` to, e.g. `"language"` and
+#'   the model's language; `NULL` (default) uses all of it
+#' @returns ModelRecord object
+#' @export
+add_items_pooled <- \(mod_rec, task_data, task, priors = NULL, subset_var = NULL, subset_val = NULL) {
+
+  stopifnot("mod_rec must be a single group model" = model_class(mod_rec) == "SingleGroupClass")
+
+  trials <- task_data |>
+    filter(.data$item_task == task) |>
+    tidyr::unnest("data") |>
+    mutate(item_uid = as.character(.data$item_uid)) |>
+    filter(!is.na(.data$correct))
+  if (!is.null(subset_var)) trials <- trials |> filter(.data[[subset_var]] == subset_val)
+
+  prep <- add_items_data(mod_rec, trials)
+  if (is.null(prep$new_trials)) return(prep$mod_rec)
+  data_all <- rbind(prep$calib, prep$other)
+
+  base_vals <- model_vals(mod_rec)
+  spec <- add_items_spec(mod_rec, prep$new_trials, prep$new_insts, data_all, priors)
+  vals <- mirt::mirt(data = data_all, model = spec$model, itemtype = mod_rec@itemtype,
+                     pars = "values", guess = spec$guess)
+
+  # fix every parameter of the model's items and its latent distribution
+  key <- paste(base_vals$item, base_vals$name)
+  vals_key <- paste(vals$item, vals$name)
+  stopifnot("the extended model is missing parameters of the model" = all(key %in% vals_key))
+  fixed <- vals_key %in% key
+  vals$value[fixed] <- base_vals$value[match(vals_key[fixed], key)]
+  vals$est[fixed] <- FALSE
+  vals$const[fixed] <- "none"
+
+  mod <- mirt::mirt(data = data_all, itemtype = mod_rec@itemtype, pars = vals, guess = spec$guess,
+                    verbose = FALSE, technical = list(NCYCLES = 5000))
+
+  # check that the fixed parameters didn't move (the record keeps the
+  # original values)
+  fitted_vals <- mirt::mod2values(mod)
+  fitted_key <- paste(fitted_vals$item, fitted_vals$name)
+  stopifnot(isTRUE(all.equal(fitted_vals$value[match(key, fitted_key)], base_vals$value, tolerance = 1e-10)))
+  fitted_vals$value[match(key, fitted_key)] <- base_vals$value
+
+  ext_rec <- modelrecord(mod, rownames(data_all))
+  ext_rec@model_vals <- as.data.frame(fitted_vals)
+  ext_rec@invariance <- mod_rec@invariance
+  ext_rec@fit$added_items <- bind_rows(mod_rec@fit$added_items,
+                                       added_items_table(mod, prep$new_trials, prep$new_insts, priors))
+  ext_rec@fit$no_var_items <- bind_rows(mod_rec@fit$no_var_items, prep$no_var_items)
+  ext_rec
+}
+
+# the data for adding items to a model: trials prepared as for fitting, the
+# new items with one response value tabulated and left out, and response
+# matrices over the model's and the new items' instances for the calibration
+# runs (their calibration responses plus the new items) and for other runs
+# that answered a new item. Without estimable new items, returns the record
+# with the tabulation added, as `mod_rec`, and no `new_trials`.
+add_items_data <- \(mod_rec, trials) {
+  stopifnot("task_data needs a chance column" = "chance" %in% names(trials))
+  trials <- trials |> dedupe_items() |> mutate(item_inst = as.character(.data$item_inst))
+
+  # the model's items, and the new ones
+  model_insts <- items(mod_rec)
+  model_uids <- unique(stringr::str_remove(model_insts, "-\\d+$"))
+  is_new <- !trials$item_uid %in% model_uids
+  extra <- !is_new & !trials$item_inst %in% model_insts
+  if (any(extra)) message(glue::glue("Dropping {sum(extra)} responses to instances the model doesn't have"))
+  trials <- trials[!extra, ]
+  is_new <- !trials$item_uid %in% model_uids
+
+  # new items with one response value can't be estimated: tabulate them
+  new_trials <- trials[is_new, ]
+  no_var_items <- new_trials |>
+    summarise(n_responses = n(), n_runs = n_distinct(.data$run_id),
+              n_values = n_distinct(.data$correct), value = as.numeric(first(.data$correct)),
+              .by = "item_uid") |>
+    filter(.data$n_values == 1) |>
+    select("item_uid", "n_responses", "n_runs", "value") |>
+    arrange(.data$item_uid)
+  new_trials <- new_trials |>
+    filter(!.data$item_uid %in% no_var_items$item_uid) |>
+    remove_no_var_items()
+  if (nrow(new_trials) == 0) {
+    message("No new items with more than one response value; returning the model unchanged")
+    mod_rec@fit$no_var_items <- bind_rows(mod_rec@fit$no_var_items, no_var_items)
+    return(list(mod_rec = mod_rec))
+  }
+  new_insts <- unique(new_trials$item_inst)
+
+  # responses to the model's items and the new items, by run
+  trials <- bind_rows(trials[!is_new, ], new_trials)
+  resp_new <- trials |>
+    mutate(correct = as.numeric(.data$correct)) |>
+    select("run_id", "item_inst", "correct") |>
+    tidyr::pivot_wider(names_from = "item_inst", values_from = "correct") |>
+    tibble::column_to_rownames("run_id") |>
+    as.matrix()
+  all_insts <- c(model_insts, new_insts)
+  widen <- \(m, rows) {
+    out <- matrix(NA_real_, length(rows), length(all_insts), dimnames = list(rows, all_insts))
+    keep_rows <- intersect(rows, rownames(m))
+    keep_cols <- intersect(all_insts, colnames(m))
+    out[keep_rows, keep_cols] <- m[keep_rows, keep_cols]
+    out
+  }
+
+  # calibration runs keep their calibration responses, plus the new items
+  calib <- widen(mod_rec@data |> `rownames<-`(mod_rec@runs), mod_rec@runs)
+  in_calib <- intersect(mod_rec@runs, rownames(resp_new))
+  calib[in_calib, new_insts] <- resp_new[in_calib, new_insts]
+
+  # other runs with responses to the new items
+  other <- widen(resp_new, setdiff(rownames(resp_new), mod_rec@runs))
+  other <- other[rowSums(!is.na(other[, new_insts, drop = FALSE])) > 0, , drop = FALSE]
+
+  list(trials = trials, no_var_items = no_var_items, new_trials = new_trials,
+       new_insts = new_insts, new_uids = unique(new_trials$item_uid),
+       model_insts = model_insts, model_uids = model_uids, calib = calib, other = other)
+}
+
+# lower asymptotes of the model's items (from the record) and the new items
+# (their chance), and the model string of the extended model: instance
+# constraints, dimension and priors (every item has two categories)
+add_items_spec <- \(mod_rec, new_trials, new_insts, data_all, priors) {
+  base_vals <- model_vals(mod_rec)
+  model_insts <- items(mod_rec)
+  chance_new <- new_trials |> distinct(.data$item_inst, .data$chance)
+  stopifnot("each new item instance needs one chance" = !anyDuplicated(chance_new$item_inst))
+  g_model <- base_vals |>
+    filter(.data$group == base_vals$group[[1]], .data$name == "g") |>
+    select("item", "value")
+  guess <- c(g_model$value[match(model_insts, g_model$item)],
+             chance_new$chance[match(new_insts, chance_new$item_inst)])
+  stopifnot("every item needs a lower asymptote" = !anyNA(guess))
+  all_insts <- c(model_insts, new_insts)
+  str_df <- tibble::tibble(item_inst = all_insts,
+                           item_uid = stringr::str_remove(all_insts, "-\\d+$"),
+                           chance = guess) |>
+    tidyr::crossing(correct = c(0, 1))
+  list(guess = guess,
+       model = mirt::mirt.model(generate_model_str_numeric(str_df, data_all, mod_rec@itemtype, mod_rec@nfact, priors)))
+}
+
+# the new items' parameters (the first group's, equal across groups), their
+# difficulties with standard errors, and their numbers of instances,
+# responses and runs
+added_items_table <- \(mod, new_trials, new_insts, priors) {
+  coefs <- mirt::coef(mod, simplify = TRUE)
+  items <- if (is(mod, "MultipleGroupClass")) coefs[[1]]$items else coefs$items
+  counts <- new_trials |>
+    summarise(n_inst = n_distinct(.data$item_inst), n_responses = n(), n_runs = n_distinct(.data$run_id),
+              .by = "item_uid")
+  added <- tibble::tibble(item_inst = rownames(items), a1 = unname(items[, "a1"]),
+                          d = unname(items[, "d"]), g = unname(items[, "g"])) |>
+    filter(.data$item_inst %in% new_insts) |>
+    mutate(item_uid = stringr::str_remove(.data$item_inst, "-\\d+$")) |>
+    distinct(.data$item_uid, .data$a1, .data$d, .data$g) |>
+    mutate(difficulty = -.data$d / .data$a1) |>
+    left_join(item_difficulty_se(mod, new_insts, d_prior_sd = normal_prior_sd(priors$d)), by = "item_uid") |>
+    left_join(counts, by = "item_uid") |>
+    select("item_uid", "a1", "d", "g", "difficulty", "difficulty_se", "n_inst", "n_responses", "n_runs")
+  stopifnot("an item's instances have different parameters" = !anyDuplicated(added$item_uid))
+  added
+}
+
 # standard deviation of a normal prior given as c("norm", mean, sd), or NULL
 normal_prior_sd <- \(prior) {
   if (length(prior) == 3 && prior[[1]] == "norm") as.numeric(prior[[3]])
@@ -313,14 +415,15 @@ normal_prior_sd <- \(prior) {
 # a posterior standard deviation; divided by the slope. An item's instances
 # share its intercept.
 item_difficulty_se <- \(mod, insts, d_prior_sd = NULL, theta = seq(-8, 8, length.out = 201)) {
-  group_names <- mirt::extract.mirt(mod, "groupNames")
-  groups <- mirt::extract.mirt(mod, "group")
+  multigroup <- is(mod, "MultipleGroupClass")
+  group_names <- if (multigroup) mirt::extract.mirt(mod, "groupNames") else "all"
+  groups <- if (multigroup) mirt::extract.mirt(mod, "group") else rep("all", nrow(mirt::extract.mirt(mod, "data")))
   data <- mirt::extract.mirt(mod, "data")
   uids <- stringr::str_remove(insts, "-\\d+$")
   # per group: log-likelihood of each run's responses at each theta, and the
   # group's latent density
   by_group <- purrr::map(group_names, \(gn) {
-    gm <- mirt::extract.group(mod, gn)
+    gm <- if (multigroup) mirt::extract.group(mod, gn) else mod
     rows <- which(groups == gn)
     resp <- data[rows, , drop = FALSE]
     ll <- matrix(0, length(rows), length(theta))
@@ -337,7 +440,6 @@ item_difficulty_se <- \(mod, insts, d_prior_sd = NULL, theta = seq(-8, 8, length
   purrr::map(unique(uids), \(uid) {
     cols <- which(colnames(data) %in% insts[uids == uid])
     # the item's d and slope (first instance; instances are constrained equal)
-    item1 <- mirt::extract.item(by_group[[1]]$gm, cols[1])
     pars <- mirt::coef(by_group[[1]]$gm)[[cols[1]]]
     a <- pars[1, "a1"]
     d <- pars[1, "d"]
