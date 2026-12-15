@@ -47,6 +47,8 @@
 <h2 id="levantemodels">levantemodels<a class="anchor" aria-label="anchor" href="#levantemodels"></a></h2>
 <ul><li>
 <strong>Every new help topic must be listed in <code>_pkgdown.yml</code>’s <code>reference</code> index</strong> (any new exported function, or new <code>.Rd</code> file in <code>man/</code>). The pkgdown CI workflow fails otherwise. After <code>devtools::document()</code>, check with <code><a href="https://pkgdown.r-lib.org/reference/check_pkgdown.html" class="external-link">pkgdown::check_pkgdown()</a></code>.</li>
+<li>
+<strong>Git:</strong> changes go through a branch and a PR by default. Small fixes that need no review (e.g. a README or typo fix) can be committed straight to <code>main</code> and pushed.</li>
 </ul></div>
 
 
