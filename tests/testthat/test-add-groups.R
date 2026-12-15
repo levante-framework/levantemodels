@@ -117,3 +117,12 @@ test_that("add_groups_multigroup() refuses existing groups, small groups, and no
   metric@invariance <- invariances$metric
   expect_error(add_groups(metric, new), "scalar multigroup")
 })
+
+test_that("add_groups_multigroup() keeps the record's slope classes", {
+  fx <- irt_fixture_multigroup()
+  rec <- fx$mod_rec
+  rec@fit$slope_classes <- tibble::tibble(item_uid = paste0("m", 1:5), class = c("a", "a", "b", "b", "b"))
+  new <- new_group_data(fx, means = c(g3 = -0.5), sds = c(g3 = 0.7))
+  ext <- add_groups(rec, new)
+  expect_identical(ext@fit$slope_classes, rec@fit$slope_classes)
+})

@@ -10,7 +10,8 @@ add_items_multigroup(
   task,
   group,
   priors = NULL,
-  min_runs = 100
+  min_runs = 100,
+  slope_classes = NULL
 )
 }
 \arguments{
@@ -31,14 +32,21 @@ and values are vectors of length 3 (priorType, val1, val2), e.g.
 
 \item{min_runs}{minimum number of runs for a new group of its own; groups
 with fewer runs are pooled into \code{"(other)"}}
+
+\item{slope_classes}{for a model with slope classes, a function taking a
+vector of item UIDs and returning each one's slope class (e.g.
+\code{\link[=sds_slope_classes]{sds_slope_classes()}}); \code{NULL} (default) gives every new item its own
+slope}
 }
 \value{
 ModelRecord object. Its \code{fit} list has \code{added_items} (each new
-item's parameters, difficulty with its standard error, and numbers of
+item's parameters, difficulty with its standard error (with a normal
+prior on \code{d}, the posterior standard deviation), and numbers of
 instances, responses and runs), \code{added_groups} (accumulated as in
 \code{\link[=add_groups_multigroup]{add_groups_multigroup()}}) and \code{no_var_items} (each item left out for
 having one response value: its numbers of responses and runs, and that
-value, 0 or 1).
+value, 0 or 1). If no new item has more than one response value,
+\code{mod_rec} is returned with only \code{no_var_items} added.
 }
 \description{
 Estimates parameters for items in \code{task_data} that aren't in \code{mod_rec},
@@ -57,13 +65,17 @@ anchor the new items on the scale. A run in a group of \code{mod_rec} has that
 group's fixed latent distribution. Runs in other groups are added as new
 groups whose latent means and variances are estimated together with the
 new items: one group per value of \code{group} with at least \code{min_runs} runs,
-and the smaller ones pooled into one group, \code{"(other)"}.
+and the smaller ones pooled into one group, \code{"(other)"}. If \code{"(other)"}
+has fewer than \code{min_runs} runs too, its distribution is fixed at the mean
+and variance of the pooled prior of the model's original groups (the
+equal-weight mixture of their distributions; see \code{\link[=pooled_group_model]{pooled_group_model()}}),
+and it isn't listed in \code{added_groups}.
 
 New items are parameterized as the model's items are: a Rasch model's new
 items get a difficulty, a 2PL model's a difficulty and a slope, and a
 model with slope classes (\code{mod_rec@fit$slope_classes}) gives a new item in
 a known class that class's slope (fixed) and a new item in no known class
-its own. Every new item's lower asymptote is fixed at its \code{chance}. Its
+its own. The new items' classes come from \code{slope_classes}. Every new item's lower asymptote is fixed at its \code{chance}. Its
 instances (repeated presentations, numbered by \code{\link[=dedupe_items]{dedupe_items()}}) share its
 parameters, which are equal across groups (scalar invariance). \code{priors}
 apply to the new items' parameters, as in \code{\link[=fit_task_models_multigroup]{fit_task_models_multigroup()}}.

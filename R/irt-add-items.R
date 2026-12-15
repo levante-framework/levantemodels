@@ -15,13 +15,17 @@
 #' group's fixed latent distribution. Runs in other groups are added as new
 #' groups whose latent means and variances are estimated together with the
 #' new items: one group per value of `group` with at least `min_runs` runs,
-#' and the smaller ones pooled into one group, `"(other)"`.
+#' and the smaller ones pooled into one group, `"(other)"`. If `"(other)"`
+#' has fewer than `min_runs` runs too, its distribution is fixed at the mean
+#' and variance of the pooled prior of the model's original groups (the
+#' equal-weight mixture of their distributions; see [pooled_group_model()]),
+#' and it isn't listed in `added_groups`.
 #'
 #' New items are parameterized as the model's items are: a Rasch model's new
 #' items get a difficulty, a 2PL model's a difficulty and a slope, and a
 #' model with slope classes (`mod_rec@fit$slope_classes`) gives a new item in
 #' a known class that class's slope (fixed) and a new item in no known class
-#' its own. Every new item's lower asymptote is fixed at its `chance`. Its
+#' its own. The new items' classes come from `slope_classes`. Every new item's lower asymptote is fixed at its `chance`. Its
 #' instances (repeated presentations, numbered by [dedupe_items()]) share its
 #' parameters, which are equal across groups (scalar invariance). `priors`
 #' apply to the new items' parameters, as in [fit_task_models_multigroup()].
@@ -41,14 +45,21 @@
 #'   new items' lower asymptotes)
 #' @param min_runs minimum number of runs for a new group of its own; groups
 #'   with fewer runs are pooled into `"(other)"`
+#' @param slope_classes for a model with slope classes, a function taking a
+#'   vector of item UIDs and returning each one's slope class (e.g.
+#'   [sds_slope_classes()]); `NULL` (default) gives every new item its own
+#'   slope
 #' @returns ModelRecord object. Its `fit` list has `added_items` (each new
-#'   item's parameters, difficulty with its standard error, and numbers of
+#'   item's parameters, difficulty with its standard error (with a normal
+#'   prior on `d`, the posterior standard deviation), and numbers of
 #'   instances, responses and runs), `added_groups` (accumulated as in
 #'   [add_groups_multigroup()]) and `no_var_items` (each item left out for
 #'   having one response value: its numbers of responses and runs, and that
-#'   value, 0 or 1).
+#'   value, 0 or 1). If no new item has more than one response value,
+#'   `mod_rec` is returned with only `no_var_items` added.
 #' @export
-add_items_multigroup <- \(mod_rec, task_data, task, group, priors = NULL, min_runs = 100) {
+add_items_multigroup <- \(mod_rec, task_data, task, group, priors = NULL, min_runs = 100,
+                          slope_classes = NULL) {
 
   group_name <- rlang::as_name(rlang::enquo(group))
 
@@ -87,7 +98,11 @@ add_items_multigroup <- \(mod_rec, task_data, task, group, priors = NULL, min_ru
   new_trials <- new_trials |>
     filter(!.data$item_uid %in% no_var_items$item_uid) |>
     remove_no_var_items()
-  if (nrow(new_trials) == 0) stop("No new items with more than one response value")
+  if (nrow(new_trials) == 0) {
+    message("No new items with more than one response value; returning the model unchanged")
+    mod_rec@fit$no_var_items <- bind_rows(mod_rec@fit$no_var_items, no_var_items)
+    return(mod_rec)
+  }
   new_insts <- unique(new_trials$item_inst)
   new_uids <- unique(new_trials$item_uid)
 
@@ -181,25 +196,49 @@ add_items_multigroup <- \(mod_rec, task_data, task, group, priors = NULL, min_ru
   vals$est[in_new] <- FALSE
   vals$const[in_new] <- "none"
   stopifnot("a new group is missing values of the model's items" = !anyNA(vals$value[in_new]))
-  # new groups: free mean and variance
+  # new groups: free mean and variance, except a pooled group of fewer than
+  # min_runs runs, which takes the moments of the pooled prior of the model's
+  # original groups (an equal-weight mixture; added groups don't enter it)
   new_group_dist <- vals$group %in% new_groups & vals$name %in% c("MEAN_1", "COV_11")
   vals$est[new_group_dist] <- TRUE
-  # new items in a known slope class get its slope, fixed
+  fixed_other <- "(other)" %in% new_groups && sum(other_groups == "(other)") < min_runs
+  if (fixed_other) {
+    original <- setdiff(mod_rec@group_names, mod_rec@fit$added_groups$group)
+    gp <- base_vals[base_vals$item == "GROUP" & base_vals$group %in% original, ]
+    means <- gp$value[gp$name == "MEAN_1"]
+    vars <- gp$value[gp$name == "COV_11"]
+    pooled <- c(MEAN_1 = mean(means), COV_11 = mean(vars) + mean((means - mean(means))^2))
+    in_other <- vals$group == "(other)" & vals$name %in% names(pooled)
+    vals$value[in_other] <- pooled[vals$name[in_other]]
+    vals$est[in_other] <- FALSE
+  }
+  # new items in a known slope class get its slope, fixed: the classes of the
+  # model's items are in the record, and the new items' come from
+  # slope_classes
   classes <- mod_rec@fit$slope_classes
+  if (!is.null(classes) && is.function(slope_classes)) {
+    new_class <- as.character(slope_classes(new_uids))
+    stopifnot("slope_classes must return one class per item" = length(new_class) == length(new_uids))
+    classes <- bind_rows(classes, tibble::tibble(item_uid = new_uids, class = new_class) |>
+                           filter(!is.na(.data$class), !.data$item_uid %in% classes$item_uid))
+  }
+  classed_new <- character()
   if (!is.null(classes) && itemtype != "Rasch") {
+    # (slope_class, since mirt's parameter table has its own `class`)
     class_slopes <- base_vals |>
       filter(.data$name == "a1", .data$group == mod_rec@group_names[[1]]) |>
       mutate(item_uid = stringr::str_remove(.data$item, "-\\d+$")) |>
-      inner_join(classes, by = "item_uid") |>
-      distinct(.data$class, slope = .data$value)
-    stopifnot("a slope class has more than one slope" = !anyDuplicated(class_slopes$class))
+      inner_join(classes |> select("item_uid", slope_class = "class"), by = "item_uid") |>
+      distinct(.data$slope_class, slope = .data$value)
+    stopifnot("a slope class has more than one slope" = !anyDuplicated(class_slopes$slope_class))
     new_slope <- vals$name == "a1" & vals$item %in% new_insts
     item_class <- classes$class[match(stringr::str_remove(vals$item, "-\\d+$"), classes$item_uid)]
-    class_slope <- class_slopes$slope[match(item_class, class_slopes$class)]
+    class_slope <- class_slopes$slope[match(item_class, class_slopes$slope_class)]
     fix_slope <- new_slope & !is.na(class_slope)
     vals$value[fix_slope] <- class_slope[fix_slope]
     vals$est[fix_slope] <- FALSE
     vals$const[fix_slope] <- "none"
+    classed_new <- unique(stringr::str_remove(vals$item[fix_slope], "-\\d+$"))
   }
 
   mod <- mirt::multipleGroup(
@@ -224,10 +263,9 @@ add_items_multigroup <- \(mod_rec, task_data, task, group, priors = NULL, min_ru
   ext_rec <- modelrecord(mod, rownames(data_all))
   ext_rec@model_vals <- as.data.frame(ext_vals)
   ext_rec@invariance <- mod_rec@invariance
+  # the new items' classes join the record's, if their class has a slope
   ext_rec@fit$slope_classes <- if (!is.null(classes)) {
-    new_classes <- tibble::tibble(item_uid = new_uids, class = classes$class[match(new_uids, classes$item_uid)]) |>
-      filter(!is.na(.data$class))
-    bind_rows(classes, new_classes)
+    classes |> filter(.data$item_uid %in% c(model_uids, classed_new))
   }
 
   # new items' parameters (the first group's, equal across groups) and
@@ -242,12 +280,12 @@ add_items_multigroup <- \(mod_rec, task_data, task, group, priors = NULL, min_ru
     mutate(item_uid = stringr::str_remove(.data$item_inst, "-\\d+$")) |>
     distinct(.data$item_uid, .data$a1, .data$d, .data$g) |>
     mutate(difficulty = -.data$d / .data$a1) |>
-    left_join(item_difficulty_se(mod, new_insts), by = "item_uid") |>
+    left_join(item_difficulty_se(mod, new_insts, d_prior_sd = normal_prior_sd(priors$d)), by = "item_uid") |>
     left_join(counts, by = "item_uid") |>
     select("item_uid", "a1", "d", "g", "difficulty", "difficulty_se", "n_inst", "n_responses", "n_runs")
   stopifnot("an item's instances have different parameters" = !anyDuplicated(added_items$item_uid))
 
-  added_groups <- purrr::map(new_groups, \(g) {
+  added_groups <- purrr::map(setdiff(new_groups, if (fixed_other) "(other)"), \(g) {
     gp <- mirt::coef(mod)[[g]]$GroupPars
     se <- group_dist_se(mod, g, gp[1, "MEAN_1"], gp[1, "COV_11"])
     tibble::tibble(group = g, n_runs = sum(other_groups == g),
@@ -262,12 +300,19 @@ add_items_multigroup <- \(mod_rec, task_data, task, group, priors = NULL, min_ru
   ext_rec
 }
 
+# standard deviation of a normal prior given as c("norm", mean, sd), or NULL
+normal_prior_sd <- \(prior) {
+  if (length(prior) == 3 && prior[[1]] == "norm") as.numeric(prior[[3]])
+}
+
 # standard error of each new item's difficulty, with every other parameter at
 # its estimate: from the observed information of the item's intercept in the
 # marginal log-likelihood of the runs that answered it (each run's latent
-# distribution is its group's), by quadrature over theta, divided by the
-# slope. An item's instances share its intercept.
-item_difficulty_se <- \(mod, insts, theta = seq(-8, 8, length.out = 201)) {
+# distribution is its group's), by quadrature over theta, plus the
+# information of a normal prior on the intercept (d_prior_sd), so that it is
+# a posterior standard deviation; divided by the slope. An item's instances
+# share its intercept.
+item_difficulty_se <- \(mod, insts, d_prior_sd = NULL, theta = seq(-8, 8, length.out = 201)) {
   group_names <- mirt::extract.mirt(mod, "groupNames")
   groups <- mirt::extract.mirt(mod, "group")
   data <- mirt::extract.mirt(mod, "data")
@@ -314,7 +359,7 @@ item_difficulty_se <- \(mod, insts, theta = seq(-8, 8, length.out = 201)) {
         sum(m + log(exp(ll - m) %*% bg$w))
       }))
     }
-    h <- stats::optimHess(d, loglik)
-    tibble::tibble(item_uid = uid, difficulty_se = sqrt(1 / -h[1, 1]) / a)
+    info <- -stats::optimHess(d, loglik)[1, 1] + if (is.null(d_prior_sd)) 0 else 1 / d_prior_sd^2
+    tibble::tibble(item_uid = uid, difficulty_se = sqrt(1 / info) / a)
   }) |> purrr::list_rbind()
 }

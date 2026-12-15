@@ -87,13 +87,41 @@ test_that("add_items_multigroup() estimates new groups, pooling small ones", {
   task_data <- new_item_data(fx, c(n1 = 0),
                              groups = c(g3 = 800, s1 = 40, s2 = 30),
                              means = c(g3 = -1, s1 = 0.5, s2 = 0.5), sds = c(g3 = 0.8, s1 = 1, s2 = 1))
-  ext <- add_items(fx$mod_rec, task_data, min_runs = 100)
+  ext <- add_items(fx$mod_rec, task_data, min_runs = 60)
 
   expect_identical(ext@group_names, c("g1", "g2", "g3", "(other)"))
   added <- ext@fit$added_groups
   expect_identical(added$group, c("g3", "(other)"))
   expect_identical(added$n_runs, c(800L, 70L))
   expect_lt(abs(added$mean[1] - -1), 4 * added$mean_se[1])
+})
+
+test_that("add_items_multigroup() fixes a small pooled group at the pooled prior", {
+  fx <- irt_fixture_multigroup()
+  task_data <- new_item_data(fx, c(n1 = 0), groups = c(g1 = 300, s1 = 20, s2 = 15),
+                             means = c(g1 = 0, s1 = 0.5, s2 = 0.5), sds = c(g1 = 1, s1 = 1, s2 = 1))
+  ext <- add_items(fx$mod_rec, task_data, min_runs = 100)
+
+  expect_identical(ext@group_names, c("g1", "g2", "(other)"))
+  expect_identical(nrow(ext@fit$added_groups), 0L)
+  vals <- model_vals(fx$mod_rec)
+  means <- vals$value[vals$item == "GROUP" & vals$name == "MEAN_1"]
+  vars <- vals$value[vals$item == "GROUP" & vals$name == "COV_11"]
+  other <- model_vals(ext)[model_vals(ext)$group == "(other)" & model_vals(ext)$item == "GROUP", ]
+  expect_equal(other$value[other$name == "MEAN_1"], mean(means))
+  expect_equal(other$value[other$name == "COV_11"], mean(vars) + mean((means - mean(means))^2))
+})
+
+test_that("add_items_multigroup() returns the model unchanged without estimable new items", {
+  fx <- irt_fixture_multigroup()
+  task_data <- new_item_data(fx, c(n1 = 0))
+  task_data$data[[1]] <- task_data$data[[1]] |>
+    dplyr::mutate(correct = dplyr::if_else(item_uid == "n1", TRUE, correct))
+  expect_message(ext <- add_items(fx$mod_rec, task_data), "unchanged")
+
+  expect_identical(items(ext), items(fx$mod_rec))
+  expect_identical(model_vals(ext), model_vals(fx$mod_rec))
+  expect_identical(ext@fit$no_var_items$item_uid, "n1")
 })
 
 test_that("add_items_multigroup() tabulates items with one response value", {
@@ -130,4 +158,45 @@ test_that("add_items_multigroup() adds responses of calibration runs to new item
   expect_identical(ext@runs, fx$run_ids)
   expect_identical(ext@group_names, c("g1", "g2"))
   expect_equal(unname(ext@data[, "n1-1"]), as.numeric(new$correct))
+})
+
+test_that("add_items_multigroup() gives new items in a known slope class its slope", {
+  skip_if_not_installed("mirt")
+  set.seed(77)
+  groups <- rep(c("g1", "g2"), each = 400)
+  theta <- rnorm(length(groups), c(g1 = 0, g2 = 0.3)[groups])
+  a <- c(0.7, 0.7, 1.6, 1.6, 1.6)
+  b <- c(-1, 0, -0.5, 0.5, 1)
+  resp <- matrix(rbinom(length(theta) * 5, 1, plogis(sweep(outer(theta, b, `-`), 2, a, `*`))),
+                 ncol = 5, dimnames = list(NULL, paste0("c", 1:5, "-1")))
+  # one slope per class: (c1, c2) and (c3, c4, c5)
+  model <- mirt::mirt.model("F1 = 1-5\nCONSTRAIN = (1, 2, a1), (3, 4, 5, a1)")
+  mod <- mirt::multipleGroup(resp, model, group = groups, itemtype = "2PL",
+                             invariance = c("slopes", "intercepts", "free_means", "free_var"),
+                             verbose = FALSE)
+  rec <- modelrecord(mod, paste0("run", seq_along(groups)))
+  rec@fit$slope_classes <- tibble::tibble(item_uid = paste0("c", 1:5), class = c("x", "x", "y", "y", "y"))
+  rec_slopes <- mirt::coef(mod, simplify = TRUE)$g1$items[, "a1"]
+
+  # new runs answering the anchors, a new item in class y and an unclassed one
+  theta_new <- rnorm(600)
+  new_resp <- matrix(rbinom(600 * 7, 1, plogis(sweep(outer(theta_new, c(b, 0, 0.3), `-`), 2, c(a, 1.6, 1), `*`))),
+                     ncol = 7)
+  trials <- irt_trials_from_matrix(new_resp, paste0("new", 1:600), c(paste0("c", 1:5), "c6", "z1"), 1:7, dataset = "g1")
+  trials$chance <- 0
+  task_data <- tidyr::nest(tibble::tibble(item_task = "t", trials), data = -"item_task")
+  slope_classes_fn <- \(uids) c(c6 = "y", z1 = NA)[uids]
+  ext <- add_items_multigroup(rec, task_data, task = "t", group = "dataset",
+                              priors = list(d = c("norm", 0, 3), a1 = c("norm", 1, 0.3)),
+                              slope_classes = slope_classes_fn)
+  added <- ext@fit$added_items
+  expect_identical(added$item_uid, c("c6", "z1"))
+  # c6 takes class y's slope; z1 isn't classed, so its slope is estimated
+  expect_equal(added$a1[1], unname(rec_slopes[3]))
+  expect_false(isTRUE(all.equal(added$a1[2], unname(rec_slopes[3]))))
+  expect_identical(ext@fit$slope_classes,
+                   dplyr::bind_rows(rec@fit$slope_classes, tibble::tibble(item_uid = "c6", class = "y")))
+  # without slope_classes, every new item has its own slope
+  own <- add_items_multigroup(rec, task_data, task = "t", group = "dataset")
+  expect_false(isTRUE(all.equal(own@fit$added_items$a1[1], unname(rec_slopes[3]))))
 })
