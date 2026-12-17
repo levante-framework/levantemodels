@@ -91,6 +91,10 @@ Fit and record sets of pooled or multigroup IRT models for a task.
   multigroup models
 - [`add_groups_multigroup()`](https://levante-framework.github.io/levantemodels/reference/add_groups_multigroup.md)
   : Add new groups to a scalar multigroup model
+- [`add_items_multigroup()`](https://levante-framework.github.io/levantemodels/reference/add_items_multigroup.md)
+  : Add new items to a scalar multigroup model
+- [`add_items_pooled()`](https://levante-framework.github.io/levantemodels/reference/add_items_pooled.md)
+  : Add new items to a single group model
 - [`sds_slope_classes()`](https://levante-framework.github.io/levantemodels/reference/sds_slope_classes.md)
   : Slope classes of Same and Different items
 - [`fit_bylanguage_task()`](https://levante-framework.github.io/levantemodels/reference/fit_bylanguage_task.md)
