@@ -28,7 +28,8 @@ recode_trials <- \(df, slider_threshold = 0.15) {
 
   item_fixes <- tribble(
     ~item_uid,             ~answer_fixed,
-    "math_subtract_37_24", "13"
+    "math_subtract_37_24", "13",
+    "matrix_downex_item15", "orange-triangle-90"
   )
 
   # recode correctness for HF, SDS, math slider items, and items with wrong answers
