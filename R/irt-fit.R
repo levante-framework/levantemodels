@@ -497,6 +497,7 @@ add_groups_multigroup <- \(mod_rec, task_data, task, group, min_runs = 100) {
   ext_rec <- modelrecord(mod, c(mod_rec@runs, rownames(data_new)))
   ext_rec@model_vals <- ext_vals
   ext_rec@invariance <- mod_rec@invariance
+  ext_rec@fit$slope_classes <- mod_rec@fit$slope_classes
   ext_rec@fit$added_groups <- dplyr::bind_rows(mod_rec@fit$added_groups, added)
   ext_rec
 }
