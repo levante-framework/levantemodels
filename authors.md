@@ -13,13 +13,13 @@
 ## Citation
 
 Frank M, Braginsky M (2026). *levantemodels: LEVANTE Data Processing and
-Modeling*. R package version 0.2.0,
+Modeling*. R package version 0.3.0,
 <https://levante-framework.github.io/levantemodels/>.
 
     @Manual{,
       title = {levantemodels: LEVANTE Data Processing and Modeling},
       author = {Michael Frank and Mika Braginsky},
       year = {2026},
-      note = {R package version 0.2.0},
+      note = {R package version 0.3.0},
       url = {https://levante-framework.github.io/levantemodels/},
     }

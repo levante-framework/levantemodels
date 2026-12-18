@@ -31,7 +31,7 @@ score_irt(trial_data_task, mod_spec, mod_rec, method = "EAP")
 ## Value
 
 tibble with scores, one row per run: `run_id`, `score`, `score_se`,
-`n_items` (number of distinct items the run responded to among the
-model's items), `n_responses` (number of responses to the model's items,
-counting repeats of an item), `score_type`, `scoring_model`,
+`score_n_items` (number of distinct items the run responded to among the
+model's items), `score_n_responses` (number of responses to the model's
+items, counting repeats of an item), `score_type`, `scoring_model`,
 `registry_version`
