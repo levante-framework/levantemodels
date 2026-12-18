@@ -27,6 +27,8 @@
 <url><loc>https://levante-framework.github.io/levantemodels/reference/fetch_scoring_parameters.html</loc></url>
 <url><loc>https://levante-framework.github.io/levantemodels/reference/fetch_scoring_table.html</loc></url>
 <url><loc>https://levante-framework.github.io/levantemodels/reference/fetch_survey_items.html</loc></url>
+<url><loc>https://levante-framework.github.io/levantemodels/reference/fetch_survey_registry_dir.html</loc></url>
+<url><loc>https://levante-framework.github.io/levantemodels/reference/fetch_survey_scoring_table.html</loc></url>
 <url><loc>https://levante-framework.github.io/levantemodels/reference/fit_bylanguage_lang.html</loc></url>
 <url><loc>https://levante-framework.github.io/levantemodels/reference/fit_bylanguage_task.html</loc></url>
 <url><loc>https://levante-framework.github.io/levantemodels/reference/fit_task_models_multigroup.html</loc></url>
@@ -35,6 +37,8 @@
 <url><loc>https://levante-framework.github.io/levantemodels/reference/get_model_record.html</loc></url>
 <url><loc>https://levante-framework.github.io/levantemodels/reference/get_model_spec.html</loc></url>
 <url><loc>https://levante-framework.github.io/levantemodels/reference/get_registry_file.html</loc></url>
+<url><loc>https://levante-framework.github.io/levantemodels/reference/get_survey_model_record.html</loc></url>
+<url><loc>https://levante-framework.github.io/levantemodels/reference/get_survey_model_spec.html</loc></url>
 <url><loc>https://levante-framework.github.io/levantemodels/reference/group_vals.html</loc></url>
 <url><loc>https://levante-framework.github.io/levantemodels/reference/hf_forms.html</loc></url>
 <url><loc>https://levante-framework.github.io/levantemodels/reference/index.html</loc></url>
@@ -43,6 +47,7 @@
 <url><loc>https://levante-framework.github.io/levantemodels/reference/irf.html</loc></url>
 <url><loc>https://levante-framework.github.io/levantemodels/reference/item_info.html</loc></url>
 <url><loc>https://levante-framework.github.io/levantemodels/reference/levantemodels-package.html</loc></url>
+<url><loc>https://levante-framework.github.io/levantemodels/reference/link_survey_scores.html</loc></url>
 <url><loc>https://levante-framework.github.io/levantemodels/reference/link_surveys.html</loc></url>
 <url><loc>https://levante-framework.github.io/levantemodels/reference/mirt_aic.html</loc></url>
 <url><loc>https://levante-framework.github.io/levantemodels/reference/mirt_bic.html</loc></url>
@@ -76,7 +81,11 @@
 <url><loc>https://levante-framework.github.io/levantemodels/reference/score_irt.html</loc></url>
 <url><loc>https://levante-framework.github.io/levantemodels/reference/score_pa.html</loc></url>
 <url><loc>https://levante-framework.github.io/levantemodels/reference/score_sre.html</loc></url>
+<url><loc>https://levante-framework.github.io/levantemodels/reference/score_survey.html</loc></url>
+<url><loc>https://levante-framework.github.io/levantemodels/reference/score_survey_cfa.html</loc></url>
+<url><loc>https://levante-framework.github.io/levantemodels/reference/score_surveys.html</loc></url>
 <url><loc>https://levante-framework.github.io/levantemodels/reference/sds_slope_classes.html</loc></url>
+<url><loc>https://levante-framework.github.io/levantemodels/reference/survey_model_spec_filename.html</loc></url>
 <url><loc>https://levante-framework.github.io/levantemodels/reference/to_mirt_shape.html</loc></url>
 <url><loc>https://levante-framework.github.io/levantemodels/reference/to_mirt_shape_grouped.html</loc></url>
 </urlset>

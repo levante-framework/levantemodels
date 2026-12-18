@@ -53,6 +53,21 @@ devtools::install_github("levante-framework/levantemodels")
   [`fetch_scoring_table()`](https://levante-framework.github.io/levantemodels/reference/fetch_scoring_table.md),
   `fetch_registry_table()`,
   [`fetch_registry_dir()`](https://levante-framework.github.io/levantemodels/reference/fetch_registry_dir.md).
+- **Survey scoring**:
+  [`score_surveys()`](https://levante-framework.github.io/levantemodels/reference/score_surveys.md)
+  /
+  [`score_survey()`](https://levante-framework.github.io/levantemodels/reference/score_survey.md)
+  /
+  [`score_survey_cfa()`](https://levante-framework.github.io/levantemodels/reference/score_survey_cfa.md)
+  give EBM factor scores for the child and caregiver surveys from
+  multigroup CFA models (lavaan), with the survey scoring table and
+  model registry accessors
+  [`fetch_survey_scoring_table()`](https://levante-framework.github.io/levantemodels/reference/fetch_survey_scoring_table.md),
+  [`fetch_survey_registry_dir()`](https://levante-framework.github.io/levantemodels/reference/fetch_survey_registry_dir.md),
+  [`get_survey_model_spec()`](https://levante-framework.github.io/levantemodels/reference/get_survey_model_spec.md),
+  [`get_survey_model_record()`](https://levante-framework.github.io/levantemodels/reference/get_survey_model_record.md);
+  [`link_survey_scores()`](https://levante-framework.github.io/levantemodels/reference/link_survey_scores.md)
+  attaches household caregiver scores to children.
 - **The `ModelRecord` class** and its accessors
   ([`items()`](https://levante-framework.github.io/levantemodels/reference/ModelRecord.md),
   [`model_vals()`](https://levante-framework.github.io/levantemodels/reference/ModelRecord.md),
@@ -268,6 +283,31 @@ fitted models from the model registry.
   : Convert model spec to filename
 - [`model_from_record()`](https://levante-framework.github.io/levantemodels/reference/model_from_record.md)
   : Given ModelRecord object, instantiate mirt model object
+
+## Survey scoring
+
+Score the child and caregiver surveys with multigroup CFA models (lavaan
+EBM factor scores), look up survey scoring specifications and model
+records, and attach household caregiver scores to children.
+
+- [`score_surveys()`](https://levante-framework.github.io/levantemodels/reference/score_surveys.md)
+  : Score every survey model for every dataset in the data
+- [`score_survey()`](https://levante-framework.github.io/levantemodels/reference/score_survey.md)
+  : Score one survey model for one dataset
+- [`score_survey_cfa()`](https://levante-framework.github.io/levantemodels/reference/score_survey_cfa.md)
+  : Score survey data from one dataset with one survey model record
+- [`link_survey_scores()`](https://levante-framework.github.io/levantemodels/reference/link_survey_scores.md)
+  : Link household caregiver survey scores to children
+- [`fetch_survey_scoring_table()`](https://levante-framework.github.io/levantemodels/reference/fetch_survey_scoring_table.md)
+  : Fetch the survey scoring table
+- [`fetch_survey_registry_dir()`](https://levante-framework.github.io/levantemodels/reference/fetch_survey_registry_dir.md)
+  : Fetch the survey model registry directory
+- [`get_survey_model_spec()`](https://levante-framework.github.io/levantemodels/reference/get_survey_model_spec.md)
+  : Get the survey scoring specification for one model and dataset
+- [`get_survey_model_record()`](https://levante-framework.github.io/levantemodels/reference/get_survey_model_record.md)
+  : Get the survey model record for a scoring specification
+- [`survey_model_spec_filename()`](https://levante-framework.github.io/levantemodels/reference/survey_model_spec_filename.md)
+  : Convert a survey model spec to its registry filename
 
 ## Utilities
 

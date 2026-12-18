@@ -200,6 +200,31 @@ fitted models from the model registry.
 - [`model_from_record()`](https://levante-framework.github.io/levantemodels/reference/model_from_record.md)
   : Given ModelRecord object, instantiate mirt model object
 
+## Survey scoring
+
+Score the child and caregiver surveys with multigroup CFA models (lavaan
+EBM factor scores), look up survey scoring specifications and model
+records, and attach household caregiver scores to children.
+
+- [`score_surveys()`](https://levante-framework.github.io/levantemodels/reference/score_surveys.md)
+  : Score every survey model for every dataset in the data
+- [`score_survey()`](https://levante-framework.github.io/levantemodels/reference/score_survey.md)
+  : Score one survey model for one dataset
+- [`score_survey_cfa()`](https://levante-framework.github.io/levantemodels/reference/score_survey_cfa.md)
+  : Score survey data from one dataset with one survey model record
+- [`link_survey_scores()`](https://levante-framework.github.io/levantemodels/reference/link_survey_scores.md)
+  : Link household caregiver survey scores to children
+- [`fetch_survey_scoring_table()`](https://levante-framework.github.io/levantemodels/reference/fetch_survey_scoring_table.md)
+  : Fetch the survey scoring table
+- [`fetch_survey_registry_dir()`](https://levante-framework.github.io/levantemodels/reference/fetch_survey_registry_dir.md)
+  : Fetch the survey model registry directory
+- [`get_survey_model_spec()`](https://levante-framework.github.io/levantemodels/reference/get_survey_model_spec.md)
+  : Get the survey scoring specification for one model and dataset
+- [`get_survey_model_record()`](https://levante-framework.github.io/levantemodels/reference/get_survey_model_record.md)
+  : Get the survey model record for a scoring specification
+- [`survey_model_spec_filename()`](https://levante-framework.github.io/levantemodels/reference/survey_model_spec_filename.md)
+  : Convert a survey model spec to its registry filename
+
 ## Utilities
 
 - [`notebook_dataset()`](https://levante-framework.github.io/levantemodels/reference/notebook_dataset.md)
