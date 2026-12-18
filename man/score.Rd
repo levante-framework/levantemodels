@@ -19,7 +19,8 @@ score(
 
 \item{dataset}{dataset}
 
-\item{trials}{trial data from one task and one dataset}
+\item{trials}{trial data from one task and one dataset, with a \code{language}
+column}
 
 \item{runs}{run data from one task and one dataset}
 
@@ -32,5 +33,9 @@ used for scoring table rows with no \code{registry_version}}
 applied to trials with apply_exclusions() before scoring}
 }
 \description{
-Score
+Scores one task's trials from one dataset. The model comes from the scoring
+table row for the task and the trials' language, so the trials of each
+language in the dataset are scored with their own model; runs in a language
+with no row are left unscored (with a message). Tasks with no row in any of
+the trials' languages are scored by their custom scorer (sre), if any.
 }

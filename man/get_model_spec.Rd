@@ -2,20 +2,25 @@
 % Please edit documentation in R/irt-registry.R
 \name{get_model_spec}
 \alias{get_model_spec}
-\title{Get the scoring specification in scoring_table for a given task + dataset}
+\title{Get the scoring specification in scoring_table for a given task + language}
 \usage{
-get_model_spec(score_task, score_dataset, scoring_table)
+get_model_spec(score_task, score_language, scoring_table)
 }
 \arguments{
 \item{score_task}{string indicating task}
 
-\item{score_dataset}{string indicating dataset}
+\item{score_language}{string indicating language, as in the trial
+\code{language} column (e.g. \code{"es-CO"}); matched case-insensitively, since
+the scoring table has lowercase languages (e.g. \code{"es-co"})}
 
-\item{scoring_table}{tibble returned by get_scoring_table()}
+\item{scoring_table}{tibble returned by fetch_scoring_table()}
 }
 \value{
-list with entries item_task, dataset, model_set, subset, itemtype, nfact, invariance
+list with entries item_task, language, model_set, subset, itemtype,
+nfact, invariance, or NULL if the table has no row for the task + language
 }
 \description{
-Get the scoring specification in scoring_table for a given task + dataset
+The scoring table has one row per task and language (from
+\code{levante_metadata_scoring} v2_5; earlier versions had one row per task and
+dataset, and need levantemodels before this change).
 }

@@ -27,17 +27,29 @@ test_that("model_spec_filename() builds the registry path", {
 test_that("get_model_spec() returns a single-row spec or NULL", {
   scoring_table <- tibble(
     item_task = c("math", "vocab", "math"),
-    dataset = c("co", "co", "us"),
+    language = c("es-CO", "es-CO", "en-US"),
     model_set = "multigroup_dataset"
   )
 
-  spec <- get_model_spec("math", "co", scoring_table)
+  spec <- get_model_spec("math", "es-CO", scoring_table)
   expect_type(spec, "list")
   expect_equal(spec$item_task, "math")
-  expect_equal(spec$dataset, "co")
+  expect_equal(spec$language, "es-CO")
+
+  # languages match case-insensitively
+  expect_equal(get_model_spec("math", "ES-co", scoring_table)$language, "es-CO")
 
   # no match -> NULL
-  expect_null(get_model_spec("math", "de", scoring_table))
+  expect_null(get_model_spec("math", "de-DE", scoring_table))
+  expect_null(get_model_spec("math", NA, scoring_table))
+})
+
+test_that("get_model_spec() errors on duplicate rows and per-dataset tables", {
+  dup_table <- tibble(item_task = "math", language = c("en-US", "en-US"))
+  expect_error(get_model_spec("math", "en-US", dup_table), "2 rows")
+
+  dataset_table <- tibble(item_task = "math", dataset = "co")
+  expect_error(get_model_spec("math", "es-CO", dataset_table), "no language column")
 })
 
 test_that("translate_invariance() maps mirt invariance terms to shorthand", {

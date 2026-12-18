@@ -1,7 +1,7 @@
 #' Given trial data and model record, score data from corresponding model
 #'
 #' @param trial_data_task trial data from one task and one dataset
-#' @param mod_spec list with entries item_task, dataset, model_set, subset, itemtype, nfact, invariance
+#' @param mod_spec list with entries item_task, language, model_set, subset, itemtype, nfact, invariance
 #' @param mod_rec ModelRecord object
 #' @param method fscores estimation method, e.g. "EAP" (default) or "ML"; see mirt::fscores()
 #' @return tibble with scores
@@ -150,11 +150,19 @@ mod_spec_str <- \(spec) {
 }
 
 #' Score
+#'
+#' Scores one task's trials from one dataset. The model comes from the scoring
+#' table row for the task and the trials' language, so the trials of each
+#' language in the dataset are scored with their own model; runs in a language
+#' with no row are left unscored (with a message). Tasks with no row in any of
+#' the trials' languages are scored by their custom scorer (sre), if any.
+#'
 #' @export
 #'
 #' @param task task
 #' @param dataset dataset
-#' @param trials trial data from one task and one dataset
+#' @param trials trial data from one task and one dataset, with a `language`
+#'   column
 #' @param runs run data from one task and one dataset
 #' @param scoring_table tibble returned by fetch_scoring_table()
 #' @param registry_dir redivis directory returned by fetch_registry_dir(),
@@ -171,11 +179,19 @@ score <- \(task, dataset, trials, runs, scoring_table, registry_dir = NULL, excl
   custom_tasks <- list(sre = score_sre)
   # custom_tasks <- list(pa = score_pa, sre = score_sre)
 
-  # if scoring_table has entry for task + dataset, use that model spec
-  mod_spec <- get_model_spec(task, dataset, scoring_table)
-  if (!is.null(mod_spec)) {
-    mod_rec <- get_model_record(mod_spec, registry_dir)
-    scores <- score_irt(trials, mod_spec, mod_rec)
+  # model spec from scoring_table for task + each language in the trials
+  languages <- unique(trials$language)
+  mod_specs <- languages |> purrr::map(\(lang) get_model_spec(task, lang, scoring_table))
+
+  if (any(!purrr::map_lgl(mod_specs, is.null))) {
+    scores <- purrr::map2(languages, mod_specs, \(lang, mod_spec) {
+      if (is.null(mod_spec)) {
+        message(glue::glue('--No scoring model for language "{lang}", leaving its runs unscored'))
+        return()
+      }
+      mod_rec <- get_model_record(mod_spec, registry_dir)
+      score_irt(trials |> filter(.data$language %in% lang), mod_spec, mod_rec)
+    }) |> purrr::list_rbind()
   } else if (task %in% cat_tasks) {
     scores <- score_cat(runs)
   } else if (task %in% names(custom_tasks)) {
