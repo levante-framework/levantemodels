@@ -41,3 +41,32 @@ test_that("score_irt() respects the method argument", {
   joined_ml <- joined_ml[is.finite(joined_ml$score), ]
   expect_gt(cor(joined_ml$score, joined_ml$ability), 0.9)
 })
+
+test_that("score_irt() counts the items and responses that go into each score", {
+  fx <- irt_fixture_2pl()
+  # run1 missing two items and answering one the model doesn't have
+  trials <- fx$trials |> dplyr::filter(!(run_id == "run1" & item_uid %in% c("item2", "item5")))
+  trials <- rbind(trials, data.frame(run_id = "run1", dataset = "all", language = "en-US",
+                                     item_uid = "not_in_model", correct = TRUE))
+  scored <- suppressMessages(score_irt(trials, fx$spec, fx$mod_rec))
+  expect_equal(scored$n_items[scored$run_id == "run1"], 4)
+  expect_equal(scored$n_responses[scored$run_id == "run1"], 4)
+  expect_true(all(scored$n_items[scored$run_id != "run1"] == 6))
+  expect_true(all(scored$n_responses[scored$run_id != "run1"] == 6))
+})
+
+test_that("score_irt() counts a repeated item once in n_items, each time in n_responses", {
+  skip_if_not_installed("mirt")
+  set.seed(42)
+  resp <- matrix(rbinom(600, 1, 0.6), ncol = 3, dimnames = list(NULL, c("a-1", "a-2", "b-1")))
+  run_ids <- paste0("run", seq_len(nrow(resp)))
+  mod_rec <- modelrecord(mirt::mirt(resp, 1, itemtype = "Rasch", verbose = FALSE), run_ids)
+  spec <- list(item_task = "rep", language = "en-US", model_set = "test", subset = "all",
+               itemtype = "Rasch", nfact = "f1", invariance = NA,
+               redivis_source = "test:abcd:v1_0")
+  trials <- data.frame(run_id = c("r1", "r1", "r1", "r2"), dataset = "all", language = "en-US",
+                       item_uid = c("a", "b", "a", "a"), correct = c(TRUE, FALSE, TRUE, FALSE))
+  scored <- suppressMessages(score_irt(trials, spec, mod_rec))
+  expect_equal(scored$n_items, c(2, 1))
+  expect_equal(scored$n_responses, c(3, 1))
+})
