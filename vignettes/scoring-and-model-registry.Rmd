@@ -42,10 +42,10 @@ handful of functions:
 
 | Function | Returns |
 |---|---|
-| `fetch_scoring_table()`   | which model specification applies to each (task, dataset) |
+| `fetch_scoring_table()`   | which model specification applies to each (task, language) |
 | `fetch_registry_table()`  | an index mapping model files to Redivis file ids |
-| `fetch_registry_dir()`    | a Redivis directory handle for downloading model files |
-| `score()`                 | scores one (task, dataset) using the above |
+| `fetch_registry_dir()`    | a Redivis directory handle for downloading model files (the models the scoring table selects) |
+| `score()`                 | scores one task's trials from one dataset using the above |
 
 End to end, scoring a task flows like this:
 
@@ -53,12 +53,19 @@ End to end, scoring a task flows like this:
 get_trials(data_source)             # raw trial data
    |> recode_trials()               # make trials scoring-ready (see below)
 
-fetch_scoring_table()               # look up the model spec for (task, dataset)
+fetch_scoring_table()               # look up the model spec for (task, language)
 fetch_registry_dir()                # handle for downloading the fitted model
 
 score(task, dataset, trials, runs,  # -> downloads the ModelRecord, shapes the
       scoring_table, registry_dir)  #    data, rebuilds the model, scores it
 ```
+
+`score()` scores the trials of each language in the dataset with the model
+for that task and language. A task scored with the same model in every
+language (the multigroup models) has one row with a blank language. Runs in a
+language with no row in the scoring table are left unscored. (Scoring tables
+before v2_6 had one row per task and dataset; score them with levantemodels
+0.1.0.)
 
 The scoring table and the registry are versioned separately. A scoring table
 row can name the registry version its model comes from in a `registry_version`
@@ -104,8 +111,9 @@ trials <- get_trials("levante_data_example:d0rt") |>
 `recode_trials()` performs several task-specific corrections, including:
 
 - **Slider items** (e.g. number line): marks a response correct when it falls
-  within `slider_threshold` (default 0.15) of the target, and sets the chance
-  level to `1 / slider_threshold / 100` accordingly.
+  within `slider_threshold` (default 0.15) of the target, and fixes the chance
+  level of every slider item at 0.15, the floor that fit the math model best
+  with that threshold.
 - **Hearts & Flowers (`hf`)**: codes too-fast (<200 ms) and too-slow (>2000 ms)
   responses as incorrect and labels each trial start/stay/switch.
 - **Same/Different Selection (`sds`)** and **Theory of Mind (`tom`)**: recodes
@@ -155,10 +163,8 @@ validate a rescore — you can download one yourself from the registry. The
 accessors and slots you will need:
 
 ```{r}
-# look up and download the ModelRecord for a (task, dataset)
-spec <- fetch_scoring_table() |>
-  filter(item_task == "math", dataset == "pilot_uniandes_co_bogota") |>
-  as.list()
+# look up and download the ModelRecord for a (task, language)
+spec <- get_model_spec("math", "es-CO", fetch_scoring_table())
 mod_rec <- get_registry_file(model_spec_filename(spec), fetch_registry_dir())
 ```
 
@@ -168,6 +174,8 @@ mod_rec <- get_registry_file(model_spec_filename(spec), fetch_registry_dir())
 | `model_class(mod_rec)`  | `"SingleGroupClass"` or `"MultipleGroupClass"` |
 | `model_vals(mod_rec)`   | the `mirt` parameter table for the fitted model |
 | `scores(mod_rec)`       | the **calibration-time** EAP scores (`run_id`, `ability`, `se`) |
+| `response_counts(mod_rec)` | the number of non-NA calibration responses per group and item |
+| `run_counts(mod_rec)`   | the number of calibration runs per group |
 
 Some details are exposed as S4 slots:
 
@@ -189,6 +197,12 @@ rescore against:
 # rescoring the calibration runs should reproduce scores(mod_rec)$ability
 scores(mod_rec)
 ```
+
+`sanitize_record()` removes the calibration data from a model record, for
+publishing it: it drops the runs and scores and replaces `mod_rec@data` with a
+minimal placeholder that keeps each item's response categories, which is all
+that scoring needs. A sanitized record scores new data identically and keeps
+`response_counts()` and `run_counts()`.
 
 ## The guessing parameter (lower asymptote)
 

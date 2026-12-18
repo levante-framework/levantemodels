@@ -156,19 +156,30 @@ fit_bylanguage_lang <- \(task_data, models, priors, lang, registry_dir) {
 #' @export
 #' @inheritParams fit_task_models_pooled
 #' @param models data frame of models to fit, one per row, with columns
-#'   `nfact` (number of factors), `itemtype` (`"Rasch"` or `"2PL"`), and
-#'   `invariance` (a name in [invariances]: `"configural"`, `"metric"`, or
-#'   `"scalar"`), and no other columns
+#'   `nfact` (number of factors), `itemtype` (`"Rasch"`, `"2PL"`, or
+#'   `"2PLclass"`), and `invariance` (a name in [invariances]: `"configural"`,
+#'   `"metric"`, or `"scalar"`), and no other columns. `"2PLclass"` is a 2PL
+#'   whose items share one slope per class of `slope_classes`.
 #' @param group variable to use as groups (string or bare variable); can be a
 #'   column of either `task_data` or the nested `data`
 #' @param reference_group group whose latent distribution is fixed at N(0, 1)
 #'   when means and variances are freed (metric and scalar invariance); if
 #'   `NULL` (default), the alphabetically first group, as in [mirt::multipleGroup()]
+#' @param slope_classes function taking a vector of item UIDs and returning a
+#'   character vector of the same length with each item's slope class (e.g.
+#'   [sds_slope_classes()]); needed for `"2PLclass"` models, and ignored by
+#'   the others. Items in the same class share one slope, constrained equal
+#'   in the `overlap_items` fit. In the `all_items` fit, items not in the
+#'   `overlap_items` model take their class's slope from it, fixed like the
+#'   overlapping items' parameters; a class with no overlapping items gets
+#'   one slope estimated there. The classes are kept in the record as
+#'   `mod_rec@fit$slope_classes`.
 #' @returns Called for its side effect of writing model files (returns `NULL`
 #'   without fitting anything if `task` isn't in `task_data` or no items are
 #'   shared by all groups).
 fit_task_models_multigroup <- \(task_data, models, priors, task, group,
-                                registry_dir, reference_group = NULL) {
+                                registry_dir, reference_group = NULL,
+                                slope_classes = NULL) {
 
   group_name <- rlang::as_name(rlang::enquo(group))
 
@@ -218,18 +229,40 @@ fit_task_models_multigroup <- \(task_data, models, priors, task, group,
   out_dir <- file.path(registry_dir, task, paste0("multigroup_", group_name))
   dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 
+  if (any(models$itemtype == "2PLclass") && !is.function(slope_classes)) {
+    stop("2PLclass models need slope_classes, a function from item UIDs to slope classes")
+  }
+  # each item's slope class, for the items of a data frame
+  classes_of <- \(df) {
+    item_uids <- unique(df$item_uid)
+    classes <- slope_classes(item_uids)
+    stopifnot("slope_classes must return one class per item" = length(classes) == length(item_uids))
+    purrr::set_names(as.character(classes), item_uids)
+  }
+
   mods <- models |> purrr::pmap(
     \(nfact, itemtype, invariance) {
       message(glue::glue("fitting {task} multigroup model ({nfact} factor {itemtype} with {invariance} invariance)"))
 
+      # a 2PLclass model is a mirt 2PL with slopes constrained within classes
+      by_class <- itemtype == "2PLclass"
+      mirt_itemtype <- if (by_class) "2PL" else itemtype
+      classes_overlap <- if (by_class) classes_of(data_filtered_overlap)
+      classes_full <- if (by_class) classes_of(data_filtered_full)
+      record_classes <- \(mod_rec, classes) {
+        if (by_class) mod_rec@fit$slope_classes <- tibble::enframe(classes, "item_uid", "class")
+        mod_rec
+      }
+
       # generate model string with item constraints + dimensionality
-      model_str_overlap <- generate_model_str_numeric(data_filtered_overlap, data_prepped_overlap, itemtype, nfact, priors,
-                                                      constrain_guess_groups = invariance == "scalar")
+      model_str_overlap <- generate_model_str_numeric(data_filtered_overlap, data_prepped_overlap, mirt_itemtype, nfact, priors,
+                                                      constrain_guess_groups = invariance == "scalar",
+                                                      slope_classes = classes_overlap)
 
       # fit overlap items model
       mod_overlap <- mirt::multipleGroup(
         data = data_prepped_overlap,
-        itemtype = itemtype,
+        itemtype = mirt_itemtype,
         model = mirt::mirt.model(model_str_overlap),
         group = as_group(data_wide_overlap$group),
         invariance = invariances[[invariance]],
@@ -239,7 +272,8 @@ fit_task_models_multigroup <- \(task_data, models, priors, task, group,
       )
 
       # construct model record out of model
-      mod_rec_overlap <- modelrecord(mod_overlap, rownames(data_prepped_overlap))
+      mod_rec_overlap <- modelrecord(mod_overlap, rownames(data_prepped_overlap)) |>
+        record_classes(classes_overlap)
       mod_file <- glue::glue("{task}_{stringr::str_to_lower(itemtype)}_f{nfact}_{invariance}.rds")
       out_dir_overlap <- file.path(out_dir, "overlap_items")
       dir.create(out_dir_overlap, recursive = TRUE, showWarnings = FALSE)
@@ -265,12 +299,13 @@ fit_task_models_multigroup <- \(task_data, models, priors, task, group,
         select(-"item") |>
         distinct()
 
-      model_str_full <- generate_model_str_numeric(data_filtered_full, data_prepped_full, itemtype, nfact, priors,
-                                                   constrain_guess_groups = invariance == "scalar")
+      model_str_full <- generate_model_str_numeric(data_filtered_full, data_prepped_full, mirt_itemtype, nfact, priors,
+                                                   constrain_guess_groups = invariance == "scalar",
+                                                   slope_classes = classes_full)
       # set up parameter structure of full model
       mod_pars <- mirt::multipleGroup(
         data = data_prepped_full,
-        itemtype = itemtype,
+        itemtype = mirt_itemtype,
         model = mirt::mirt.model(model_str_full),
         group = as_group(data_wide_full$group),
         invariance = invariances[[invariance]],
@@ -287,14 +322,34 @@ fit_task_models_multigroup <- \(task_data, models, priors, task, group,
         # use fixes values from overlap when available, mark to not estimate
         mutate(value = if_else(!is.na(.data$fixed_value), .data$fixed_value, .data$value),
                est = if_else(!is.na(.data$fixed_est), .data$fixed_est, .data$est),
-               const = if_else(!is.na(.data$fixed_const), .data$fixed_const, .data$const)) |>
+               const = if_else(!is.na(.data$fixed_const), .data$fixed_const, .data$const))
+      if (by_class) {
+        # items not in the overlap model take their class's slope from it, so
+        # that a class has one slope
+        # (slope_class, since mirt's parameter table has its own `class`)
+        class_slopes <- overlap_vals |>
+          filter(.data$name == "a1") |>
+          mutate(slope_class = classes_overlap[.data$item_uid]) |>
+          distinct(.data$group, .data$slope_class, class_slope = .data$fixed_value)
+        stopifnot("a slope class has more than one slope in the overlap model" =
+                    !anyDuplicated(class_slopes[c("group", "slope_class")]))
+        mod_pars_fixed <- mod_pars_fixed |>
+          mutate(slope_class = classes_full[.data$item_uid]) |>
+          left_join(class_slopes, by = c("group", "slope_class")) |>
+          mutate(fix_slope = .data$name == "a1" & !is.na(.data$class_slope) & is.na(.data$fixed_value),
+                 value = if_else(.data$fix_slope, .data$class_slope, .data$value),
+                 est = if_else(.data$fix_slope, FALSE, .data$est),
+                 const = if_else(.data$fix_slope, "none", .data$const)) |>
+          select(-"slope_class", -"class_slope", -"fix_slope")
+      }
+      mod_pars_fixed <- mod_pars_fixed |>
         select(-"fixed_value", -"fixed_est", -"fixed_const", -"item_uid")
-      attr(mod_pars_fixed, "itemtype") <- itemtype
+      attr(mod_pars_fixed, "itemtype") <- mirt_itemtype
 
       # fit full items model
       mod_full <- mirt::multipleGroup(
         data = data_prepped_full,
-        itemtype = itemtype,
+        itemtype = mirt_itemtype,
         group = as_group(data_wide_full$group),
         invariance = invariances[[invariance]],
         pars = mod_pars_fixed,
@@ -304,7 +359,8 @@ fit_task_models_multigroup <- \(task_data, models, priors, task, group,
       )
 
       # construct model record out of model
-      mod_rec_full <- modelrecord(mod_full, rownames(data_prepped_full))
+      mod_rec_full <- modelrecord(mod_full, rownames(data_prepped_full)) |>
+        record_classes(classes_full)
 
       # save model record
       mod_file <- glue::glue("{task}_{stringr::str_to_lower(itemtype)}_f{nfact}_{invariance}.rds")
@@ -328,7 +384,9 @@ fit_task_models_multigroup <- \(task_data, models, priors, task, group,
 #' calibrated with. Since everything else is fixed, each new group's estimates
 #' depend only on its own data, and are the same whether groups are added
 #' together or one at a time. The existing groups' parameters are unchanged,
-#' so their scores are too.
+#' so their scores are too. Groups that still aren't in the model are scored
+#' under the pooled prior of the original groups only (see
+#' [pooled_group_model()]), so their scores don't change either.
 #'
 #' Trials are prepared as for scoring: `NA` `correct` is dropped and
 #' repeated presentations are numbered by [dedupe_items()]. Items not in the
@@ -410,7 +468,6 @@ add_groups_multigroup <- \(mod_rec, task_data, task, group, min_runs = 100) {
     data = rbind(mod_rec@data, data_new),
     group = factor(c(mod_rec@groups, groups_new), levels = group_levels),
     pars = est_vals,
-    SE = TRUE,
     verbose = FALSE,
     technical = list(NCYCLES = 5000)
   )
@@ -422,13 +479,13 @@ add_groups_multigroup <- \(mod_rec, task_data, task, group, min_runs = 100) {
                              tolerance = 1e-10)))
 
   # new groups' estimates and standard errors
-  group_pars <- mirt::coef(mod, printSE = TRUE)
   added <- purrr::map(new_groups, \(g) {
-    gp <- group_pars[[g]]$GroupPars
+    gp <- mirt::coef(mod)[[g]]$GroupPars
+    se <- group_dist_se(mod, g, gp[1, "MEAN_1"], gp[1, "COV_11"])
     dplyr::tibble(group = g, n_runs = as.numeric(n_runs[[g]]),
                   n_items = sum(colSums(!is.na(data_new[groups_new == g, , drop = FALSE])) > 0),
-                  mean = gp["par", "MEAN_1"], mean_se = gp["SE", "MEAN_1"],
-                  var = gp["par", "COV_11"], var_se = gp["SE", "COV_11"])
+                  mean = gp[1, "MEAN_1"], mean_se = se[[1]],
+                  var = gp[1, "COV_11"], var_se = se[[2]])
   }) |> purrr::list_rbind()
   for (g in new_groups) {
     for (p in c("MEAN_1", "COV_11")) {
@@ -440,8 +497,29 @@ add_groups_multigroup <- \(mod_rec, task_data, task, group, min_runs = 100) {
   ext_rec <- modelrecord(mod, c(mod_rec@runs, rownames(data_new)))
   ext_rec@model_vals <- ext_vals
   ext_rec@invariance <- mod_rec@invariance
+  ext_rec@fit$slope_classes <- mod_rec@fit$slope_classes
   ext_rec@fit$added_groups <- dplyr::bind_rows(mod_rec@fit$added_groups, added)
   ext_rec
+}
+
+# standard errors of one group's latent mean and variance in a multigroup model
+# whose other parameters are fixed: from the observed information of the
+# group's marginal log-likelihood, by quadrature over theta. mirt's SE = TRUE
+# gives the same values, but its cost grows quickly with the number of items.
+group_dist_se <- \(mod, group, mean, var, theta = seq(-8, 8, length.out = 401)) {
+  group_mod <- mirt::extract.group(mod, group)
+  # indicators of each run's response categories, and their probabilities at theta
+  resp <- group_mod@Data$fulldata[[1]]
+  probs <- do.call(cbind, lapply(seq_len(mirt::extract.mirt(group_mod, "nitems")), \(j) {
+    mirt::probtrace(mirt::extract.item(group_mod, j), matrix(theta))
+  }))
+  loglik_theta <- resp %*% t(log(probs))
+  row_max <- apply(loglik_theta, 1, max)
+  loglik <- \(p) {
+    w <- stats::dnorm(theta, p[1], sqrt(p[2]))
+    sum(row_max + log(exp(loglik_theta - row_max) %*% (w / sum(w))))
+  }
+  sqrt(diag(solve(-stats::optimHess(c(mean, var), loglik))))
 }
 
 # example calls: pooled models

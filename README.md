@@ -6,8 +6,8 @@ pipeline, the model registry, and the `ModelRecord` class.
 
 For **loading** LEVANTE data into R (the user-facing `get_*` functions), see the
 companion [`levante`](https://github.com/levante-framework/levante-r) package.
-`levantemodels` is internally-facing tooling and depends on `levante` for data
-access.
+`levantemodels` is internally-facing tooling; it queries Redivis directly and
+doesn't depend on `levante`.
 
 Some useful links:
 

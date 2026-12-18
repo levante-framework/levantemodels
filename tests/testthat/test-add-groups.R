@@ -50,12 +50,15 @@ test_that("add_groups_multigroup() matches a fit to the new group's data alone",
   pars$est <- pars$name %in% c("MEAN_1", "COV_11")
   resp <- new$resp
   colnames(resp) <- items(fx$mod_rec)
-  alone <- mirt::mirt(resp, pars = pars, verbose = FALSE)
-  alone_pars <- mirt::coef(alone)$GroupPars
+  alone <- mirt::mirt(resp, pars = pars, SE = TRUE, verbose = FALSE)
+  alone_pars <- mirt::coef(alone, printSE = TRUE)$GroupPars
 
   added <- ext@fit$added_groups
-  expect_equal(added$mean, alone_pars[, "MEAN_1"], tolerance = 1e-3)
-  expect_equal(added$var, alone_pars[, "COV_11"], tolerance = 1e-3)
+  expect_equal(added$mean, alone_pars["par", "MEAN_1"], tolerance = 1e-3)
+  expect_equal(added$var, alone_pars["par", "COV_11"], tolerance = 1e-3)
+  # standard errors as mirt's (which uses a coarser quadrature)
+  expect_equal(added$mean_se, alone_pars["SE", "MEAN_1"], tolerance = 0.02)
+  expect_equal(added$var_se, alone_pars["SE", "COV_11"], tolerance = 0.02)
   # and recovers the generating distribution
   expect_lt(abs(added$mean - -0.5), 4 * added$mean_se)
   expect_lt(abs(added$var - 0.49), 4 * added$var_se)
@@ -91,6 +94,17 @@ test_that("score_irt() scores an added group under its own prior", {
   expect_s4_class(model_from_record(ext), "MultipleGroupClass")
 })
 
+test_that("adding groups doesn't change the scores of groups not in the model", {
+  fx <- irt_fixture_multigroup()
+  new <- new_group_data(fx, means = c(g3 = -1.5, g4 = 0.8), sds = c(g3 = 0.7, g4 = 1.2))
+  ext <- add_groups(fx$mod_rec, only(new, "g3"))
+  # g4 is not in either model, so both score it under the pooled prior of g1 and g2
+  g4_trials <- only(new, "g4")$task_data$data[[1]]
+
+  expect_identical(suppressMessages(score_irt(g4_trials, fx$spec, ext)),
+                   suppressMessages(score_irt(g4_trials, fx$spec, fx$mod_rec)))
+})
+
 test_that("add_groups_multigroup() refuses existing groups, small groups, and non-scalar models", {
   fx <- irt_fixture_multigroup()
   new <- new_group_data(fx, means = c(g3 = -0.5), sds = c(g3 = 0.7))
@@ -102,4 +116,13 @@ test_that("add_groups_multigroup() refuses existing groups, small groups, and no
   metric <- fx$mod_rec
   metric@invariance <- invariances$metric
   expect_error(add_groups(metric, new), "scalar multigroup")
+})
+
+test_that("add_groups_multigroup() keeps the record's slope classes", {
+  fx <- irt_fixture_multigroup()
+  rec <- fx$mod_rec
+  rec@fit$slope_classes <- tibble::tibble(item_uid = paste0("m", 1:5), class = c("a", "a", "b", "b", "b"))
+  new <- new_group_data(fx, means = c(g3 = -0.5), sds = c(g3 = 0.7))
+  ext <- add_groups(rec, new)
+  expect_identical(ext@fit$slope_classes, rec@fit$slope_classes)
 })
