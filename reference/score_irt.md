@@ -16,7 +16,7 @@ score_irt(trial_data_task, mod_spec, mod_rec, method = "EAP")
 
 - mod_spec:
 
-  list with entries item_task, dataset, model_set, subset, itemtype,
+  list with entries item_task, language, model_set, subset, itemtype,
   nfact, invariance
 
 - mod_rec:

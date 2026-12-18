@@ -21,7 +21,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">levantemodels</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -108,7 +108,7 @@ rlevante reads through a handful of functions:</p>
 <tbody>
 <tr class="odd">
 <td><code><a href="../reference/fetch_scoring_table.html">fetch_scoring_table()</a></code></td>
-<td>which model specification applies to each (task, dataset)</td>
+<td>which model specification applies to each (task, language)</td>
 </tr>
 <tr class="even">
 <td><code>fetch_registry_table()</code></td>
@@ -116,11 +116,12 @@ rlevante reads through a handful of functions:</p>
 </tr>
 <tr class="odd">
 <td><code><a href="../reference/fetch_registry_dir.html">fetch_registry_dir()</a></code></td>
-<td>a Redivis directory handle for downloading model files</td>
+<td>a Redivis directory handle for downloading model files (the models
+the scoring table selects)</td>
 </tr>
 <tr class="even">
 <td><code><a href="../reference/score.html">score()</a></code></td>
-<td>scores one (task, dataset) using the above</td>
+<td>scores one task’s trials from one dataset using the above</td>
 </tr>
 </tbody>
 </table>
@@ -128,11 +129,17 @@ rlevante reads through a handful of functions:</p>
 <pre><code>get_trials(data_source)             # raw trial data
    |&gt; recode_trials()               # make trials scoring-ready (see below)
 
-fetch_scoring_table()               # look up the model spec for (task, dataset)
+fetch_scoring_table()               # look up the model spec for (task, language)
 fetch_registry_dir()                # handle for downloading the fitted model
 
 score(task, dataset, trials, runs,  # -&gt; downloads the ModelRecord, shapes the
       scoring_table, registry_dir)  #    data, rebuilds the model, scores it</code></pre>
+<p><code><a href="../reference/score.html">score()</a></code> scores the trials of each language in the
+dataset with the model for that task and language. A task scored with
+the same model in every language (the multigroup models) has one row
+with a blank language. Runs in a language with no row in the scoring
+table are left unscored. (Scoring tables before v2_6 had one row per
+task and dataset; score them with levantemodels 0.1.0.)</p>
 <p>The scoring table and the registry are versioned separately. A
 scoring table row can name the registry version its model comes from in
 a <code>registry_version</code> column (e.g. <code>"v2_5"</code>), in
@@ -242,10 +249,8 @@ the data, and scores it.</p>
 can download one yourself from the registry. The accessors and slots you
 will need:</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="co"># look up and download the ModelRecord for a (task, dataset)</span></span>
-<span><span class="va">spec</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fetch_scoring_table.html">fetch_scoring_table</a></span><span class="op">(</span><span class="op">)</span> <span class="op">|&gt;</span></span>
-<span>  <span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">item_task</span> <span class="op">==</span> <span class="st">"math"</span>, <span class="va">dataset</span> <span class="op">==</span> <span class="st">"pilot_uniandes_co_bogota"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
-<span>  <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">as.list</a></span><span class="op">(</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="co"># look up and download the ModelRecord for a (task, language)</span></span>
+<span><span class="va">spec</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/get_model_spec.html">get_model_spec</a></span><span class="op">(</span><span class="st">"math"</span>, <span class="st">"es-CO"</span>, <span class="fu"><a href="../reference/fetch_scoring_table.html">fetch_scoring_table</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">mod_rec</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/get_registry_file.html">get_registry_file</a></span><span class="op">(</span><span class="fu"><a href="../reference/model_spec_filename.html">model_spec_filename</a></span><span class="op">(</span><span class="va">spec</span><span class="op">)</span>, <span class="fu"><a href="../reference/fetch_registry_dir.html">fetch_registry_dir</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <table class="table">
 <colgroup>

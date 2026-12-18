@@ -28,21 +28,29 @@ through a handful of functions:
 
 | Function | Returns |
 |----|----|
-| [`fetch_scoring_table()`](https://levante-framework.github.io/levantemodels/reference/fetch_scoring_table.md) | which model specification applies to each (task, dataset) |
+| [`fetch_scoring_table()`](https://levante-framework.github.io/levantemodels/reference/fetch_scoring_table.md) | which model specification applies to each (task, language) |
 | `fetch_registry_table()` | an index mapping model files to Redivis file ids |
-| [`fetch_registry_dir()`](https://levante-framework.github.io/levantemodels/reference/fetch_registry_dir.md) | a Redivis directory handle for downloading model files |
-| [`score()`](https://levante-framework.github.io/levantemodels/reference/score.md) | scores one (task, dataset) using the above |
+| [`fetch_registry_dir()`](https://levante-framework.github.io/levantemodels/reference/fetch_registry_dir.md) | a Redivis directory handle for downloading model files (the models the scoring table selects) |
+| [`score()`](https://levante-framework.github.io/levantemodels/reference/score.md) | scores one task’s trials from one dataset using the above |
 
 End to end, scoring a task flows like this:
 
     get_trials(data_source)             # raw trial data
        |> recode_trials()               # make trials scoring-ready (see below)
 
-    fetch_scoring_table()               # look up the model spec for (task, dataset)
+    fetch_scoring_table()               # look up the model spec for (task, language)
     fetch_registry_dir()                # handle for downloading the fitted model
 
     score(task, dataset, trials, runs,  # -> downloads the ModelRecord, shapes the
           scoring_table, registry_dir)  #    data, rebuilds the model, scores it
+
+[`score()`](https://levante-framework.github.io/levantemodels/reference/score.md)
+scores the trials of each language in the dataset with the model for
+that task and language. A task scored with the same model in every
+language (the multigroup models) has one row with a blank language. Runs
+in a language with no row in the scoring table are left unscored.
+(Scoring tables before v2_6 had one row per task and dataset; score them
+with levantemodels 0.1.0.)
 
 The scoring table and the registry are versioned separately. A scoring
 table row can name the registry version its model comes from in a
@@ -153,10 +161,8 @@ The accessors and slots you will need:
 
 ``` r
 
-# look up and download the ModelRecord for a (task, dataset)
-spec <- fetch_scoring_table() |>
-  filter(item_task == "math", dataset == "pilot_uniandes_co_bogota") |>
-  as.list()
+# look up and download the ModelRecord for a (task, language)
+spec <- get_model_spec("math", "es-CO", fetch_scoring_table())
 mod_rec <- get_registry_file(model_spec_filename(spec), fetch_registry_dir())
 ```
 

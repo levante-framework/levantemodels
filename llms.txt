@@ -256,7 +256,7 @@ fitted models from the model registry.
   : Fetch scoring parameters table
 - [`get_model_spec()`](https://levante-framework.github.io/levantemodels/reference/get_model_spec.md)
   : Get the scoring specification in scoring_table for a given task +
-  dataset
+  language
 - [`fetch_registry_dir()`](https://levante-framework.github.io/levantemodels/reference/fetch_registry_dir.md)
   : Fetch model registry file index table
 - [`get_model_record()`](https://levante-framework.github.io/levantemodels/reference/get_model_record.md)
