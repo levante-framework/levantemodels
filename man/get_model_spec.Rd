@@ -17,10 +17,12 @@ the scoring table has lowercase languages (e.g. \code{"es-co"})}
 }
 \value{
 list with entries item_task, language, model_set, subset, itemtype,
-nfact, invariance, or NULL if the table has no row for the task + language
+nfact, invariance, or NULL if the table has no row for the task +
+language and no blank-language row for the task
 }
 \description{
-The scoring table has one row per task and language (from
-\code{levante_metadata_scoring} v2_5; earlier versions had one row per task and
-dataset, and need levantemodels before this change).
+The scoring table has one row per task and language, or for a task scored
+with the same model in every language (multigroup models), one row with a
+blank (\code{NA}) language. (From \code{levante_metadata_scoring} v2_6; earlier
+versions had one row per task and dataset and need levantemodels 0.1.0.)
 }

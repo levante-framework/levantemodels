@@ -152,7 +152,8 @@ mod_spec_str <- \(spec) {
 #' Score
 #'
 #' Scores one task's trials from one dataset. The model comes from the scoring
-#' table row for the task and the trials' language, so the trials of each
+#' table row for the task and the trials' language, or the task's
+#' blank-language row (used for every language), so the trials of each
 #' language in the dataset are scored with their own model; runs in a language
 #' with no row are left unscored (with a message). Tasks with no row in any of
 #' the trials' languages are scored by their custom scorer (sre), if any.

@@ -44,6 +44,21 @@ test_that("get_model_spec() returns a single-row spec or NULL", {
   expect_null(get_model_spec("math", NA, scoring_table))
 })
 
+test_that("a blank-language row applies to every language", {
+  scoring_table <- tibble(
+    item_task = c("math", "vocab", "vocab"),
+    language = c(NA, "es-CO", "en-US"),
+    subset = c("all_items", "es-CO", "en-US")
+  )
+  expect_equal(get_model_spec("math", "nl-NL", scoring_table)$subset, "all_items")
+  expect_equal(get_model_spec("math", NA, scoring_table)$subset, "all_items")
+  expect_null(get_model_spec("vocab", "nl-NL", scoring_table))
+
+  # a task can't have both a blank-language row and a row for the language
+  mixed <- tibble(item_task = "math", language = c(NA, "es-CO"))
+  expect_error(get_model_spec("math", "es-CO", mixed), "blank-language")
+})
+
 test_that("get_model_spec() errors on duplicate rows and per-dataset tables", {
   dup_table <- tibble(item_task = "math", language = c("en-US", "en-US"))
   expect_error(get_model_spec("math", "en-US", dup_table), "2 rows")
