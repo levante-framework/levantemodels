@@ -1,7 +1,7 @@
 Package: levantemodels
 Type: Package
 Title: LEVANTE Data Processing and Modeling
-Version: 0.2.0
+Version: 0.3.0
 Authors@R: 
     c(person("Michael", "Frank", , "mcfrank@stanford.edu", role = c("aut"),
              comment = c(ORCID = "0000-0002-7551-4378")),

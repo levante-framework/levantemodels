@@ -17,9 +17,9 @@ score_irt(trial_data_task, mod_spec, mod_rec, method = "EAP")
 }
 \value{
 tibble with scores, one row per run: \code{run_id}, \code{score}, \code{score_se},
-\code{n_items} (number of distinct items the run responded to among the
-model's items), \code{n_responses} (number of responses to the model's items,
-counting repeats of an item), \code{score_type}, \code{scoring_model},
+\code{score_n_items} (number of distinct items the run responded to among the
+model's items), \code{score_n_responses} (number of responses to the model's
+items, counting repeats of an item), \code{score_type}, \code{scoring_model},
 \code{registry_version}
 }
 \description{

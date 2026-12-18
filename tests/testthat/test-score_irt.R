@@ -49,13 +49,13 @@ test_that("score_irt() counts the items and responses that go into each score", 
   trials <- rbind(trials, data.frame(run_id = "run1", dataset = "all", language = "en-US",
                                      item_uid = "not_in_model", correct = TRUE))
   scored <- suppressMessages(score_irt(trials, fx$spec, fx$mod_rec))
-  expect_equal(scored$n_items[scored$run_id == "run1"], 4)
-  expect_equal(scored$n_responses[scored$run_id == "run1"], 4)
-  expect_true(all(scored$n_items[scored$run_id != "run1"] == 6))
-  expect_true(all(scored$n_responses[scored$run_id != "run1"] == 6))
+  expect_equal(scored$score_n_items[scored$run_id == "run1"], 4)
+  expect_equal(scored$score_n_responses[scored$run_id == "run1"], 4)
+  expect_true(all(scored$score_n_items[scored$run_id != "run1"] == 6))
+  expect_true(all(scored$score_n_responses[scored$run_id != "run1"] == 6))
 })
 
-test_that("score_irt() counts a repeated item once in n_items, each time in n_responses", {
+test_that("score_irt() counts a repeated item once in score_n_items, each time in score_n_responses", {
   skip_if_not_installed("mirt")
   set.seed(42)
   resp <- matrix(rbinom(600, 1, 0.6), ncol = 3, dimnames = list(NULL, c("a-1", "a-2", "b-1")))
@@ -67,6 +67,6 @@ test_that("score_irt() counts a repeated item once in n_items, each time in n_re
   trials <- data.frame(run_id = c("r1", "r1", "r1", "r2"), dataset = "all", language = "en-US",
                        item_uid = c("a", "b", "a", "a"), correct = c(TRUE, FALSE, TRUE, FALSE))
   scored <- suppressMessages(score_irt(trials, spec, mod_rec))
-  expect_equal(scored$n_items, c(2, 1))
-  expect_equal(scored$n_responses, c(3, 1))
+  expect_equal(scored$score_n_items, c(2, 1))
+  expect_equal(scored$score_n_responses, c(3, 1))
 })

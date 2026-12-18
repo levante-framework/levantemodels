@@ -5,9 +5,9 @@
 #' @param mod_rec ModelRecord object
 #' @param method fscores estimation method, e.g. "EAP" (default) or "ML"; see mirt::fscores()
 #' @return tibble with scores, one row per run: `run_id`, `score`, `score_se`,
-#'   `n_items` (number of distinct items the run responded to among the
-#'   model's items), `n_responses` (number of responses to the model's items,
-#'   counting repeats of an item), `score_type`, `scoring_model`,
+#'   `score_n_items` (number of distinct items the run responded to among the
+#'   model's items), `score_n_responses` (number of responses to the model's
+#'   items, counting repeats of an item), `score_type`, `scoring_model`,
 #'   `registry_version`
 #' @export
 score_irt <- \(trial_data_task, mod_spec, mod_rec, method = "EAP") {
@@ -89,7 +89,7 @@ score_irt <- \(trial_data_task, mod_spec, mod_rec, method = "EAP") {
     mutate(across(everything(), as.numeric)) |>
     rename(score = "F1", score_se = "SE_F1") |>
     mutate(run_id = rownames(data_prepped), .before = everything()) |>
-    mutate(n_items = unname(n_items), n_responses = unname(n_responses)) |>
+    mutate(score_n_items = unname(n_items), score_n_responses = unname(n_responses)) |>
     mutate(score_type = "ability", scoring_model = mod_spec_str(mod_spec),
            registry_version = registry_version(mod_spec))
 }
