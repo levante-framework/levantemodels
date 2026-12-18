@@ -4,13 +4,17 @@
 # the IRT tests run without any network access.
 
 # long-format trial data (one row per run x item) from a response matrix, with
-# items appearing in a chosen order. `dataset` is a scalar or a per-run vector.
-irt_trials_from_matrix <- function(resp, run_ids, item_uids, item_order, dataset) {
+# items appearing in a chosen order. `dataset` and `language` are scalars or
+# per-run vectors.
+irt_trials_from_matrix <- function(resp, run_ids, item_uids, item_order, dataset,
+                                   language = "en-US") {
   grid <- expand.grid(run = seq_along(run_ids), item = item_order)
   dataset_col <- if (length(dataset) == 1) dataset else dataset[grid$run]
+  language_col <- if (length(language) == 1) language else language[grid$run]
   data.frame(
     run_id = run_ids[grid$run],
     dataset = dataset_col,
+    language = language_col,
     item_uid = item_uids[grid$item],
     correct = as.logical(resp[cbind(grid$run, grid$item)])
   )
@@ -39,7 +43,7 @@ irt_fixture_2pl <- function(n_persons = 400, item_order = c(3, 1, 5, 2, 6, 4)) {
   mod_rec <- modelrecord(mod, run_ids)
   trials <- irt_trials_from_matrix(resp, run_ids, item_uids, item_order, dataset = "all")
 
-  spec <- list(item_task = "test", dataset = "all", model_set = "test",
+  spec <- list(item_task = "test", language = "en-US", model_set = "test",
                subset = "all", itemtype = "2PL", nfact = "f1",
                invariance = "scalar", redivis_source = "test:abcd:v1_0")
 
@@ -73,7 +77,7 @@ irt_fixture_multigroup <- function(n_per_group = 250) {
   trials <- irt_trials_from_matrix(resp, run_ids, item_uids,
                                    seq_along(item_uids), dataset = groups)
 
-  spec <- list(item_task = "mg", dataset = "all", model_set = "test",
+  spec <- list(item_task = "mg", language = "en-US", model_set = "test",
                subset = "all", itemtype = "Rasch", nfact = "f1",
                invariance = "scalar", redivis_source = "test:abcd:v1_0")
 

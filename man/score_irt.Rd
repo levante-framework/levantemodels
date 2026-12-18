@@ -9,7 +9,7 @@ score_irt(trial_data_task, mod_spec, mod_rec, method = "EAP")
 \arguments{
 \item{trial_data_task}{trial data from one task and one dataset}
 
-\item{mod_spec}{list with entries item_task, dataset, model_set, subset, itemtype, nfact, invariance}
+\item{mod_spec}{list with entries item_task, language, model_set, subset, itemtype, nfact, invariance}
 
 \item{mod_rec}{ModelRecord object}
 

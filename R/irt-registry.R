@@ -24,15 +24,36 @@ fetch_scoring_parameters <- \(version = "current") {
     mutate(redivis_source = ds$get()$scoped_reference, .before = everything())
 }
 
-#' Get the scoring specification in scoring_table for a given task + dataset
+#' Get the scoring specification in scoring_table for a given task + language
+#'
+#' The scoring table has one row per task and language, or for a task scored
+#' with the same model in every language (multigroup models), one row with a
+#' blank (`NA`) language. (From `levante_metadata_scoring` v2_6; earlier
+#' versions had one row per task and dataset and need levantemodels 0.1.0.)
+#'
 #' @export
 #' @param score_task string indicating task
-#' @param score_dataset string indicating dataset
-#' @param scoring_table tibble returned by get_scoring_table()
-#' @return list with entries item_task, dataset, model_set, subset, itemtype, nfact, invariance
-get_model_spec <- \(score_task, score_dataset, scoring_table) {
-  mod_spec <- scoring_table |> filter(.data$item_task == score_task, .data$dataset == score_dataset)
-  if (nrow(mod_spec) != 1) return()
+#' @param score_language string indicating language, as in the trial
+#'   `language` column (e.g. `"es-CO"`); matched case-insensitively, since
+#'   the scoring table has lowercase languages (e.g. `"es-co"`)
+#' @param scoring_table tibble returned by fetch_scoring_table()
+#' @return list with entries item_task, language, model_set, subset, itemtype,
+#'   nfact, invariance, or NULL if the table has no row for the task +
+#'   language and no blank-language row for the task
+get_model_spec <- \(score_task, score_language, scoring_table) {
+  if (!("language" %in% names(scoring_table))) {
+    stop("scoring table has no language column (scoring tables before v2_6 ",
+         "specify models per dataset)", call. = FALSE)
+  }
+  mod_spec <- scoring_table |>
+    filter(.data$item_task == score_task,
+           is.na(.data$language) | tolower(.data$language) %in% tolower(score_language))
+  if (nrow(mod_spec) > 1) {
+    stop(glue::glue("scoring table has {nrow(mod_spec)} rows for task {score_task} ",
+                    "and language {score_language} (including blank-language rows, ",
+                    "which apply to every language)"), call. = FALSE)
+  }
+  if (nrow(mod_spec) == 0) return()
   mod_spec |> as.list()
 }
 
