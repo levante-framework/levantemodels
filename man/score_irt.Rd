@@ -16,7 +16,11 @@ score_irt(trial_data_task, mod_spec, mod_rec, method = "EAP")
 \item{method}{fscores estimation method, e.g. "EAP" (default) or "ML"; see mirt::fscores()}
 }
 \value{
-tibble with scores
+tibble with scores, one row per run: \code{run_id}, \code{score}, \code{score_se},
+\code{n_items} (number of distinct items the run responded to among the
+model's items), \code{n_responses} (number of responses to the model's items,
+counting repeats of an item), \code{score_type}, \code{scoring_model},
+\code{registry_version}
 }
 \description{
 Given trial data and model record, score data from corresponding model
