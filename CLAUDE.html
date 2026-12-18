@@ -49,6 +49,12 @@
 <strong>Every new help topic must be listed in <code>_pkgdown.yml</code>’s <code>reference</code> index</strong> (any new exported function, or new <code>.Rd</code> file in <code>man/</code>). The pkgdown CI workflow fails otherwise. After <code>devtools::document()</code>, check with <code><a href="https://pkgdown.r-lib.org/reference/check_pkgdown.html" class="external-link">pkgdown::check_pkgdown()</a></code>.</li>
 <li>
 <strong>Git:</strong> changes go through a branch and a PR by default. Small fixes that need no review (e.g. a README or typo fix) can be committed straight to <code>main</code> and pushed.</li>
+<li>
+<strong>Version:</strong> every change to the package bumps <code>Version</code> in <code>DESCRIPTION</code> in the same PR (or commit), following <a href="https://r-pkgs.org/lifecycle.html#sec-lifecycle-version-number" class="external-link uri">https://r-pkgs.org/lifecycle.html#sec-lifecycle-version-number</a>: always three components, <code>&lt;major&gt;.&lt;minor&gt;.&lt;patch&gt;</code> separated by <code>.</code>. Bump
+<ul><li>patch for bug fixes with no new features and no breaking changes;</li>
+<li>minor for new features and other backward-compatible changes;</li>
+<li>major for breaking changes, i.e. code that used the package correctly stops working or gives different results (a removed function or argument, fewer valid inputs, a changed metadata format). While the version is below 1.0.0, breaking changes bump minor instead. Changes that don’t touch the package (README, CLAUDE.md, CI) don’t bump it. Analyses pin levantemodels by commit, so the version is how readers tell which changes a pinned build has.</li>
+</ul></li>
 </ul></div>
 
 
