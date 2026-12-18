@@ -26,3 +26,9 @@
     minor instead. Changes that don’t touch the package (README,
     CLAUDE.md, CI) don’t bump it. Analyses pin levantemodels by commit,
     so the version is how readers tell which changes a pinned build has.
+- **Tags:** once a version bump is on `main`, tag that commit
+  `v<version>` (annotated, e.g. `git tag -a v0.3.0 <sha> -m "..."`) and
+  push the tag. Production (`process_dataset`’s `pre_install.sh`)
+  installs levantemodels by tag
+  (`install_github("levante-framework/levantemodels@v0.3.0")`). Never
+  move or reuse a tag; a fix gets a new version.

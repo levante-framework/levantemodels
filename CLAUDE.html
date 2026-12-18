@@ -55,6 +55,8 @@
 <li>minor for new features and other backward-compatible changes;</li>
 <li>major for breaking changes, i.e. code that used the package correctly stops working or gives different results (a removed function or argument, fewer valid inputs, a changed metadata format). While the version is below 1.0.0, breaking changes bump minor instead. Changes that don’t touch the package (README, CLAUDE.md, CI) don’t bump it. Analyses pin levantemodels by commit, so the version is how readers tell which changes a pinned build has.</li>
 </ul></li>
+<li>
+<strong>Tags:</strong> once a version bump is on <code>main</code>, tag that commit <code>v&lt;version&gt;</code> (annotated, e.g. <code>git tag -a v0.3.0 &lt;sha&gt; -m "..."</code>) and push the tag. Production (<code>process_dataset</code>’s <code>pre_install.sh</code>) installs levantemodels by tag (<code>install_github("levante-framework/levantemodels@v0.3.0")</code>). Never move or reuse a tag; a fix gets a new version.</li>
 </ul></div>
 
 
